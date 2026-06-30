@@ -5,13 +5,13 @@ from fastapi import FastAPI
 from httpx import AsyncClient
 from starlette import status
 from HighwayView.settings import settings
-from natsrpy import Nats
+from nats.aio.client import Client
 
 
 async def test_message_publishing(
     fastapi_app: FastAPI,
     client: AsyncClient,
-    test_nats: Nats,
+    test_nats: Client,
 ) -> None:
     """
     Test that messages are published correctly.
@@ -26,15 +26,16 @@ async def test_message_publishing(
     subject = uuid.uuid4().hex
     payload = uuid.uuid4().hex
 
-    async with test_nats.subscribe(subject) as sub:
-        url = fastapi_app.url_path_for("publish_nats_message")
-        response = await client.post(
-            url,
-            json={
-                "subject": subject,
-                "message": payload,
-            },
-        )
-        assert response.status_code == status.HTTP_200_OK
-        message = await asyncio.wait_for(anext(sub), 1.0)
-        assert message.payload == payload.encode()
+    sub = await test_nats.subscribe(subject)
+    url = fastapi_app.url_path_for("publish_nats_message")
+    response = await client.post(
+        url,
+        json={
+            "subject": subject,
+            "message": payload,
+        },
+    )
+    assert response.status_code == status.HTTP_200_OK
+    message = await asyncio.wait_for(sub.next_msg(), 1.0)
+    assert message.data == payload.encode()
+    await sub.unsubscribe()

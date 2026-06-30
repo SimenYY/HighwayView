@@ -1,9 +1,9 @@
 from fastapi import Request
-from natsrpy import Nats
+from nats.aio.client import Client
 from taskiq import TaskiqDepends
 
 
-def get_nats(request: Request = TaskiqDepends()) -> Nats:  # pragma: no cover
+def get_nats(request: Request = TaskiqDepends()) -> Client:  # pragma: no cover
     """
     Returns nats instance.
 

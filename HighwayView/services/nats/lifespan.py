@@ -1,5 +1,6 @@
 from fastapi import FastAPI
-import natsrpy
+import asyncio
+import nats
 from HighwayView.settings import settings
 
 
@@ -13,8 +14,10 @@ async def init_nats(app: FastAPI) -> None:  # pragma: no cover
 
     :param app: current application.
     """
-    app.state.nats = natsrpy.Nats(settings.nats_hosts)
-    await app.state.nats.startup()
+    app.state.nats = await asyncio.wait_for(
+        nats.connect(settings.nats_hosts),
+        timeout=3.0,
+    )
 
 
 async def shutdown_nats(app: FastAPI) -> None:  # pragma: no cover
@@ -26,4 +29,5 @@ async def shutdown_nats(app: FastAPI) -> None:  # pragma: no cover
 
     :param app: current application.
     """
-    await app.state.nats.shutdown()
+    if app.state.nats and not app.state.nats.is_closed:
+        await app.state.nats.close()

@@ -7,54 +7,49 @@ authors = []
 maintainers = []
 readme = "README.md"
 dependencies = [
-  "fastapi >=0.122.0,<1",
-  "uvicorn[standard] >=0.38.0,<1",
-  "gunicorn >=23.0.0,<24",
-  "fastapi-users >=15.0.1,<16",
-  "httpx-oauth >=0.16.1,<1",
-  "fastapi-users-db-sqlalchemy >=7.0.0,<8",
-  "pydantic >=2.12.5,<3",
-  "pydantic-settings >=2.12.0,<3",
-  "yarl >=1.22.0,<2",
-  "ujson >=5.11.0,<6",
-  "SQLAlchemy[asyncio] >=2.0.44,<3",
-  "alembic >=1.17.2,<2",
-  "aiosqlite >=0.21.0,<1",
-  "redis[hiredis] >=6,<7",
-  "aiofiles >=25.1.0,<26",
-  "httptools >=0.7.1,<1",
-  "pymongo >=4.15.4,<5",
-  "aio-pika >=9.5.8,<10",
-  "prometheus-client >=0.23.1,<1",
-  "prometheus-fastapi-instrumentator >=7.1.0,<8",
-  "opentelemetry-api >=1.38.0,<2",
-  "opentelemetry-sdk >=1.38.0,<2",
-  "opentelemetry-exporter-otlp >=1.38.0,<2",
-  "opentelemetry-instrumentation >=0.59b0,<1",
-  "opentelemetry-instrumentation-fastapi >=0.59b0,<1",
-  "opentelemetry-instrumentation-redis >=0.59b0,<1",
-  "opentelemetry-instrumentation-sqlalchemy >=0.59b0,<1",
-  "opentelemetry-instrumentation-aio-pika >=0.59b0,<1",
-  "loguru >=0.7.3,<1",
-  "aiokafka >=0.12.0,<1",
-  "natsrpy>=0.1,<1",
-  "taskiq >=0.12.0,<1",
-  "taskiq-fastapi >=0.3.6,<1",
-  "taskiq-redis >=1.1.2,<2",
-  "taskiq-aio-pika >=0.5.0,<1",
+    "fastapi >=0.122.0,<1",
+    "uvicorn[standard] >=0.38.0,<1",
+    "gunicorn >=23.0.0,<24",
+    "fastapi-users >=15.0.1,<16",
+    "httpx-oauth >=0.16.1,<1",
+    "fastapi-users-db-sqlalchemy >=7.0.0,<8",
+    "pydantic >=2.12.5,<3",
+    "pydantic-settings >=2.12.0,<3",
+    "yarl >=1.22.0,<2",
+    "ujson >=5.11.0,<6",
+    "SQLAlchemy[asyncio] >=2.0.44,<3",
+    "alembic >=1.17.2,<2",
+    "aiosqlite >=0.21.0,<1",
+    "aiofiles >=25.1.0,<26",
+    "httptools >=0.7.1,<1",
+    "pymongo >=4.15.4,<5",
+    "aio-pika >=9.5.8,<10",
+    "prometheus-client >=0.23.1,<1",
+    "prometheus-fastapi-instrumentator >=7.1.0,<8",
+    "opentelemetry-api >=1.38.0,<2",
+    "opentelemetry-sdk >=1.38.0,<2",
+    "opentelemetry-exporter-otlp >=1.38.0,<2",
+    "opentelemetry-instrumentation >=0.59b0,<1",
+    "opentelemetry-instrumentation-fastapi >=0.59b0,<1",
+    "opentelemetry-instrumentation-sqlalchemy >=0.59b0,<1",
+    "loguru >=0.7.3,<1",
+    "paho-mqtt >=2.0.0,<3",
+    "pymodbus >=3.6.0,<4",
+    "websockets >=12.0,<13",
+    "psutil>=7.2.2",
 ]
 
 [dependency-groups]
 dev = [
-  "pytest >=9.0.1,<10",
-  "ruff >=0.14.6,<1",
-  "mypy >=1.19.0,<2",
-  "pre-commit >=4.5.0,<5",
-  "pytest-cov >=7.0.0,<8",
-  "anyio >=4.11.0,<5",
-  "pytest-env >=1.2.0,<2",
-  "httpx >=0.28.1,<1",
-  "taskiq[reload] >=0.12.0,<1",
+    "pytest >=9.0.1,<10",
+    "ruff >=0.14.6,<1",
+    "mypy >=1.19.0,<2",
+    "pre-commit >=4.5.0,<5",
+    "pytest-cov >=7.0.0,<8",
+    "anyio >=4.11.0,<5",
+    "pytest-env >=1.2.0,<2",
+    "httpx >=0.28.1,<1",
+    "taskiq[reload] >=0.12.0,<1",
 ]
 
 
@@ -64,7 +59,7 @@ default-groups = ["dev"]
 [tool.isort]
 profile = "black"
 multi_line_output = 3
-src_paths = ["HighwayView",]
+src_paths = ["HighwayView"]
 
 [tool.mypy]
 python_version = "3.13"
@@ -83,9 +78,7 @@ namespace_packages = true
 # Remove this and add `types-redis`
 # when the issue https://github.com/python/typeshed/issues/8242 is resolved.
 [[tool.mypy.overrides]]
-module = [
-    'redis.asyncio'
-]
+module = ['redis.asyncio']
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
@@ -96,16 +89,14 @@ filterwarnings = [
     "ignore:.*unclosed.*:ResourceWarning",
 ]
 anyio_mode = "auto"
-env = [
-    "HIGHWAYVIEW_ENVIRONMENT=pytest",
-    "HIGHWAYVIEW_DB_FILE=test_db.sqlite3",
-]
+env = ["HIGHWAYVIEW_ENVIRONMENT=pytest", "HIGHWAYVIEW_DB_FILE=test_db.sqlite3"]
 
 [tool.ruff]
 target-version = "py313"
 # List of enabled rulsets.
 # See https://docs.astral.sh/ruff/rules/ for more information.
-lint.select = [ "E",     # Error
+lint.select = [
+    "E",     # Error
     "F",     # Pyflakes
     "W",     # Pycodestyle
     "C90",   # McCabe complexity
@@ -129,8 +120,8 @@ lint.select = [ "E",     # Error
     "ERA",   # Checks for commented out code
     "PL",    # PyLint checks
     "RUF",   # Specific to Ruff checks
-	"FA102", # Future annotations
-	"UP",	 # Python updates
+    "FA102", # Future annotations
+    "UP",    # Python updates
 ]
 lint.ignore = [
     "D105",    # Missing docstring in magic method
@@ -146,17 +137,14 @@ lint.ignore = [
     "PLR0913", # Too many arguments for function call
     "D106",    # Missing docstring in public nested class
 ]
-exclude = [
-    "HighwayView/db/migrations",
-    ".venv/"
-]
 lint.mccabe = { max-complexity = 10 }
+exclude = ["HighwayView/db/migrations", ".venv/"]
 line-length = 88
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = [
     "S101",    # Use of assert detected
-	"PLC0415", # Import outside toplevel
+    "PLC0415", # Import outside toplevel
 ]
 
 [tool.ruff.lint.pydocstyle]
@@ -168,10 +156,10 @@ allow-magic-value-types = ["int", "str", "float", "bytes"]
 
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = [
-  "taskiq_dependencies.Depends",
-  "taskiq.TaskiqDepends",
-  "fastapi.Depends",
-  "fastapi.Query",
+    "taskiq_dependencies.Depends",
+    "taskiq.TaskiqDepends",
+    "fastapi.Depends",
+    "fastapi.Query",
 ]
 
 [fastapi-template.options]

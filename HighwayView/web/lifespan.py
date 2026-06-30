@@ -1,40 +1,31 @@
 import logging
-from typing import AsyncGenerator, Awaitable, Callable
+from typing import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from HighwayView.settings import settings
-from prometheus_fastapi_instrumentator.instrumentation import \
-    PrometheusFastApiInstrumentator
-from HighwayView.services.redis.lifespan import (init_redis,
-                                                                   shutdown_redis)
-from HighwayView.services.rabbit.lifespan import (init_rabbit,
-                                                                    shutdown_rabbit)
-from HighwayView.services.kafka.lifespan import (init_kafka,
-                                                                   shutdown_kafka)
-from HighwayView.services.nats.lifespan import (init_nats,
-                                                                   shutdown_nats)
-from HighwayView.tkq import broker
-from taskiq.instrumentation import TaskiqInstrumentor
 from opentelemetry import metrics, trace
 from opentelemetry.exporter.otlp.proto.grpc._log_exporter import OTLPLogExporter
 from opentelemetry.exporter.otlp.proto.grpc.metric_exporter import OTLPMetricExporter
 from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
-from opentelemetry.sdk.resources import (DEPLOYMENT_ENVIRONMENT, SERVICE_NAME,
-                                         TELEMETRY_SDK_LANGUAGE, Resource)
+from opentelemetry.sdk.resources import (
+    DEPLOYMENT_ENVIRONMENT,
+    SERVICE_NAME,
+    TELEMETRY_SDK_LANGUAGE,
+    Resource,
+)
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
 from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
-from opentelemetry.instrumentation.redis import RedisInstrumentor
 from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
-from opentelemetry.instrumentation.aio_pika import AioPikaInstrumentor
-from natsrpy.instrumentation import NatsrpyInstrumentor
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-from sqlalchemy.orm import sessionmaker
+
+from HighwayView.iot import DeviceManager, PipelineEngine, RuleEngine
+from HighwayView.protocols import ProtocolRegistry  # noqa: F401 - register adapters
 
 
 def _setup_db(app: FastAPI) -> None:  # pragma: no cover
@@ -48,12 +39,19 @@ def _setup_db(app: FastAPI) -> None:  # pragma: no cover
     :param app: fastAPI application.
     """
     engine = create_async_engine(str(settings.db_url), echo=settings.db_echo)
+
+    # Configure SQLite for high-concurrency IoT workload (1000+ devices)
+    from HighwayView.db.utils import configure_sqlite_for_performance
+    configure_sqlite_for_performance(engine)
+
     session_factory = async_sessionmaker(
         engine,
         expire_on_commit=False,
     )
     app.state.db_engine = engine
     app.state.db_session_factory = session_factory
+
+
 def setup_opentelemetry(app: FastAPI) -> None:  # pragma: no cover
     """
     Enables opentelemetry instrumentation.
@@ -71,7 +69,6 @@ def setup_opentelemetry(app: FastAPI) -> None:  # pragma: no cover
         }
     )
 
-
     tracer_provider = TracerProvider(resource=otlp_resource)
 
     tracer_provider.add_span_processor(
@@ -86,14 +83,20 @@ def setup_opentelemetry(app: FastAPI) -> None:  # pragma: no cover
     meter_provider = MeterProvider(
         resource=otlp_resource,
         metric_readers=[
-            (PeriodicExportingMetricReader(OTLPMetricExporter(endpoint=settings.opentelemetry_endpoint))),
+            (
+                PeriodicExportingMetricReader(
+                    OTLPMetricExporter(endpoint=settings.opentelemetry_endpoint)
+                )
+            ),
         ],
     )
     metrics.set_meter_provider(meter_provider)
 
     logger_provider = LoggerProvider(resource=otlp_resource)
     logger_provider.add_log_record_processor(
-        BatchLogRecordProcessor(OTLPLogExporter(endpoint=settings.opentelemetry_endpoint)),
+        BatchLogRecordProcessor(
+            OTLPLogExporter(endpoint=settings.opentelemetry_endpoint)
+        ),
     )
     logging.getLogger().addHandler(
         LoggingHandler(
@@ -103,11 +106,11 @@ def setup_opentelemetry(app: FastAPI) -> None:  # pragma: no cover
     )
 
     excluded_endpoints = [
-        app.url_path_for('health_check'),
-        app.url_path_for('openapi'),
-        app.url_path_for('swagger_ui_html'),
-        app.url_path_for('swagger_ui_redirect'),
-        app.url_path_for('redoc_html'),
+        app.url_path_for("health_check"),
+        app.url_path_for("openapi"),
+        app.url_path_for("swagger_ui_html"),
+        app.url_path_for("swagger_ui_redirect"),
+        app.url_path_for("redoc_html"),
         "/metrics",
     ]
 
@@ -116,21 +119,10 @@ def setup_opentelemetry(app: FastAPI) -> None:  # pragma: no cover
         tracer_provider=tracer_provider,
         excluded_urls=",".join(excluded_endpoints),
     )
-    RedisInstrumentor().instrument(
-        tracer_provider=tracer_provider,
-    )
     SQLAlchemyInstrumentor().instrument(
         tracer_provider=tracer_provider,
         engine=app.state.db_engine.sync_engine,
     )
-    AioPikaInstrumentor().instrument(
-        tracer_provider=tracer_provider,
-    )
-    TaskiqInstrumentor().instrument_broker(
-        broker,
-        tracer_provider=tracer_provider,
-    )
-    NatsrpyInstrumentor().instrument(tracer_provider=tracer_provider)
 
 
 def stop_opentelemetry(app: FastAPI) -> None:  # pragma: no cover
@@ -143,24 +135,13 @@ def stop_opentelemetry(app: FastAPI) -> None:  # pragma: no cover
         return
 
     FastAPIInstrumentor().uninstrument_app(app)
-    RedisInstrumentor().uninstrument()
     SQLAlchemyInstrumentor().uninstrument()
-    AioPikaInstrumentor().uninstrument()
-    TaskiqInstrumentor().uninstrument_broker(broker)
-    NatsrpyInstrumentor().uninstrument()
-def setup_prometheus(app: FastAPI) -> None:  # pragma: no cover
-    """
-    Enables prometheus integration.
-
-    :param app: current application.
-    """
-    PrometheusFastApiInstrumentator(should_group_status_codes=False).instrument(
-        app,
-    ).expose(app, should_gzip=True, name="prometheus_metrics")
 
 
 @asynccontextmanager
-async def lifespan_setup(app: FastAPI) -> AsyncGenerator[None, None]:  # pragma: no cover
+async def lifespan_setup(
+    app: FastAPI,
+) -> AsyncGenerator[None, None]:  # pragma: no cover
     """
     Actions to run on application startup.
 
@@ -173,23 +154,32 @@ async def lifespan_setup(app: FastAPI) -> AsyncGenerator[None, None]:  # pragma:
 
     app.middleware_stack = None
     setup_opentelemetry(app)
-    if not broker.is_worker_process:
-        await broker.startup()
     _setup_db(app)
-    init_redis(app)
-    init_rabbit(app)
-    await init_kafka(app)
-    await init_nats(app)
-    setup_prometheus(app)
     app.middleware_stack = app.build_middleware_stack()
 
+    app.state.device_manager = DeviceManager(app.state.db_session_factory)
+    app.state.pipeline_engine = PipelineEngine(app.state.db_session_factory)
+    app.state.rule_engine = RuleEngine(app.state.db_session_factory)
+    await app.state.device_manager.start()
+    await app.state.pipeline_engine.start()
+    await app.state.rule_engine.start()
+
+    from HighwayView.plugins import plugin_manager
+    await plugin_manager.load_plugins()
+
+    from HighwayView.db.models.iot import Device
+    from sqlalchemy import select
+
+    async with app.state.db_session_factory() as session:
+        result = await session.execute(select(Device).where(Device.enabled == True))
+        devices = result.scalars().all()
+        for device in devices:
+            await app.state.device_manager.start_device(device.id)
+
     yield
-    if not broker.is_worker_process:
-        await broker.shutdown()
+    await app.state.device_manager.stop()
+    await app.state.pipeline_engine.stop()
+    await app.state.rule_engine.stop()
+
     await app.state.db_engine.dispose()
-    
-    await shutdown_redis(app)
-    await shutdown_rabbit(app)
-    await shutdown_kafka(app)
-    await shutdown_nats(app)
     stop_opentelemetry(app)

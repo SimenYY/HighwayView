@@ -1,6 +1,7 @@
 import logging
 
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
 from HighwayView.settings import settings
 from HighwayView.web.api.router import api_router
 
@@ -25,21 +26,23 @@ def get_app() -> FastAPI:
     app = FastAPI(
         title="HighwayView",
         lifespan=lifespan_setup,
-        docs_url=None,
-        redoc_url=None,
-        
+        docs_url="/api/docs",
+        redoc_url="/api/redoc",
         openapi_url="/api/openapi.json",
+        swagger_ui_oauth2_redirect_url="/api/docs/oauth2-redirect",
+        swagger_ui_init_oauth={},
     )
 
     # Main router for the API.
     app.include_router(router=api_router, prefix="/api")
-    # Adds static directory.
-    # This directory is used to access swagger files.
-    app.mount(
-        "/static",
-        StaticFiles(directory=APP_ROOT / "static"),
-        name="static"
-    )
-    
+
+    # Serve frontend at root
+    @app.get("/")
+    async def serve_frontend():
+        return FileResponse(APP_ROOT / "static" / "index.html")
+
+    # Adds static directory for frontend assets.
+    # NOTE: Do NOT mount at /static as it conflicts with FastAPI's Swagger UI resources.
+    app.mount("/assets", StaticFiles(directory=APP_ROOT / "static"), name="static")
 
     return app

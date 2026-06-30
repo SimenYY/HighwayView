@@ -1,10 +1,12 @@
 import os
+import platform
 import shutil
 from pathlib import Path
 
 import uvicorn
-from HighwayView.gunicorn_runner import GunicornApplication
 from HighwayView.settings import settings
+
+
 def set_multiproc_dir() -> None:
     """
     Sets mutiproc_dir env variable.
@@ -33,10 +35,14 @@ def set_multiproc_dir() -> None:
 def main() -> None:
     """Entrypoint of the application."""
     set_multiproc_dir()
-    if settings.reload:
+
+    is_windows = platform.system() == "Windows"
+    workers = 1 if is_windows else settings.workers_count
+
+    if settings.reload or is_windows:
         uvicorn.run(
             "HighwayView.web.application:get_app",
-            workers=settings.workers_count,
+            workers=workers,
             host=settings.host,
             port=settings.port,
             reload=settings.reload,
@@ -44,9 +50,8 @@ def main() -> None:
             factory=True,
         )
     else:
-        # We choose gunicorn only if reload
-        # option is not used, because reload
-        # feature doesn't work with gunicorn workers.
+        from HighwayView.gunicorn_runner import GunicornApplication
+
         GunicornApplication(
             "HighwayView.web.application:get_app",
             host=settings.host,
@@ -57,6 +62,7 @@ def main() -> None:
             loglevel=settings.log_level.value.lower(),
             access_log_format='%r "-" %s "-" %Tf',
         ).run()
+
 
 if __name__ == "__main__":
     main()

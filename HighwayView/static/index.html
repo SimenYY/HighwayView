@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HighwayView 物联网平台</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/css/main.css">
+</head>
+<body>
+
+<!-- Sidebar -->
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <div class="dot"></div>
+    <span>HIGHWAYVIEW</span>
+  </div>
+  <nav class="sidebar-nav">
+    <div class="nav-section">概览</div>
+    <div class="nav-item active" data-page="dashboard">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+      仪表盘
+    </div>
+
+    <div class="nav-section">设备</div>
+    <div class="nav-item" data-page="templates">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+      设备模板
+    </div>
+    <div class="nav-item" data-page="devices">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+      设备管理
+    </div>
+    <div class="nav-item" data-page="points">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg>
+      数据点位
+    </div>
+
+    <div class="nav-section">数据流转</div>
+    <div class="nav-item" data-page="pipelines">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+      数据管道
+    </div>
+    <div class="nav-item" data-page="rules">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      规则引擎
+    </div>
+
+    <div class="nav-section">扩展</div>
+    <div class="nav-item" data-page="plugins">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 3v4a1 1 0 001 1h4"/><path d="M12 21v-4a1 1 0 00-1-1H7"/><path d="M3 16v-4a1 1 0 011-1h4"/><path d="M21 8v4a1 1 0 01-1 1h-4"/><rect x="7" y="7" width="10" height="10" rx="1"/></svg>
+      插件管理
+    </div>
+
+    <div class="nav-section">监控</div>
+    <div class="nav-item" data-page="logs">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+      系统日志
+    </div>
+  </nav>
+</aside>
+
+<!-- Main content -->
+<div class="main">
+  <div class="topbar">
+    <div class="topbar-title">
+      <span id="breadcrumb">/</span> <b id="page-title">仪表盘</b>
+    </div>
+    <div class="topbar-actions">
+      <button class="btn btn-sm" onclick="refreshData()">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/></svg>
+        刷新
+      </button>
+    </div>
+  </div>
+
+  <div class="content">
+    <!-- Dashboard -->
+    <div class="page active" id="page-dashboard">
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-label">设备总数</div>
+          <div class="stat-value" id="stat-devices">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">在线设备</div>
+          <div class="stat-value" id="stat-online">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">数据管道</div>
+          <div class="stat-value" id="stat-pipelines">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">规则数量</div>
+          <div class="stat-value" id="stat-rules">0</div>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header"><h3>最近设备日志</h3></div>
+          <div class="card-body table-wrap" id="dashboard-device-logs"></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h3>最近管道日志</h3></div>
+          <div class="card-body table-wrap" id="dashboard-pipeline-logs"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Templates -->
+    <div class="page" id="page-templates">
+      <div class="card">
+        <div class="card-header">
+          <h3>设备模板</h3>
+          <button class="btn btn-primary btn-sm" onclick="showCreateTemplate()">+ 新建模板</button>
+        </div>
+        <div class="card-body table-wrap" id="templates-table"></div>
+      </div>
+    </div>
+
+    <!-- Devices -->
+    <div class="page" id="page-devices">
+      <div class="card">
+        <div class="card-header">
+          <h3>设备管理</h3>
+          <button class="btn btn-primary btn-sm" onclick="showCreateDevice()">+ 新建设备</button>
+        </div>
+        <div class="card-body table-wrap" id="devices-table"></div>
+      </div>
+    </div>
+
+    <!-- Data Points -->
+    <div class="page" id="page-points">
+      <div class="card">
+        <div class="card-header">
+          <h3>数据点位</h3>
+          <div style="display:flex;gap:8px;align-items:center">
+            <select class="form-select" id="points-device-filter" style="width:200px" onchange="loadPoints()">
+              <option value="">所有设备</option>
+            </select>
+            <button class="btn btn-primary btn-sm" onclick="showCreatePoint()">+ 新建点位</button>
+          </div>
+        </div>
+        <div class="card-body table-wrap" id="points-table"></div>
+      </div>
+    </div>
+
+    <!-- Pipelines -->
+    <div class="page" id="page-pipelines">
+      <div class="card">
+        <div class="card-header">
+          <h3>数据管道</h3>
+          <button class="btn btn-primary btn-sm" onclick="showCreatePipeline()">+ 新建管道</button>
+        </div>
+        <div class="card-body table-wrap" id="pipelines-table"></div>
+      </div>
+    </div>
+
+    <!-- Rules -->
+    <div class="page" id="page-rules">
+      <div class="card">
+        <div class="card-header">
+          <h3>规则引擎</h3>
+          <button class="btn btn-primary btn-sm" onclick="showCreateRule()">+ 新建规则</button>
+        </div>
+        <div class="card-body table-wrap" id="rules-table"></div>
+      </div>
+    </div>
+
+    <!-- Plugins -->
+    <div class="page" id="page-plugins">
+      <div class="plugin-upload-zone" id="upload-zone">
+        <div class="upload-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M16 3v4a1 1 0 001 1h4"/>
+            <path d="M12 21v-4a1 1 0 00-1-1H7"/>
+            <path d="M3 16v-4a1 1 0 011-1h4"/>
+            <path d="M21 8v4a1 1 0 01-1 1h-4"/>
+            <rect x="7" y="7" width="10" height="10" rx="1"/>
+          </svg>
+        </div>
+        <div class="upload-text">
+          <h3>上传插件</h3>
+          <p>支持 .py 和 .zip 格式</p>
+        </div>
+        <input type="file" id="plugin-file-input" accept=".py,.zip" style="display:none" onchange="handleFileSelect(event)">
+        <button class="btn btn-primary" onclick="document.getElementById('plugin-file-input').click()">选择文件</button>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-label">插件总数</div>
+          <div class="stat-value" id="stat-plugins-total">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">已启用</div>
+          <div class="stat-value" id="stat-plugins-enabled">0</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3>已安装插件</h3>
+          <button class="btn btn-sm" onclick="loadPlugins()">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="23 4 23 10 17 10"/>
+              <path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/>
+            </svg>
+            刷新
+          </button>
+        </div>
+        <div class="card-body" id="plugins-container"></div>
+      </div>
+    </div>
+
+    <!-- Logs -->
+    <div class="page" id="page-logs">
+      <div style="display:flex;gap:8px;margin-bottom:16px">
+        <button class="btn btn-sm active" id="log-tab-device" onclick="switchLogTab('device')">设备日志</button>
+        <button class="btn btn-sm" id="log-tab-pipeline" onclick="switchLogTab('pipeline')">管道日志</button>
+      </div>
+      <div class="card">
+        <div class="card-body table-wrap" id="logs-table"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal -->
+<div class="modal-overlay" id="modal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="modal-title">Modal</h3>
+      <button class="modal-close" onclick="closeModal()">&times;</button>
+    </div>
+    <div class="modal-body" id="modal-body"></div>
+    <div class="modal-footer" id="modal-footer"></div>
+  </div>
+</div>
+
+<!-- Toast container -->
+<div class="toast-container" id="toasts"></div>
+
+<!-- JS modules (order matters: utils first, then feature modules, then init) -->
+<script src="/assets/js/utils.js"></script>
+<script src="/assets/js/dashboard.js"></script>
+<script src="/assets/js/templates.js"></script>
+<script src="/assets/js/devices.js"></script>
+<script src="/assets/js/points.js"></script>
+<script src="/assets/js/pipelines.js"></script>
+<script src="/assets/js/rules.js"></script>
+<script src="/assets/js/plugins.js"></script>
+<script src="/assets/js/logs.js"></script>
+<script src="/assets/js/navigation.js"></script>
+<script src="/assets/js/app.js"></script>
+</body>
+</html>

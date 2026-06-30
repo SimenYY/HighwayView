@@ -10,6 +10,9 @@ from yarl import URL
 
 TEMP_DIR = Path(gettempdir())
 
+PROJECT_DIR = Path(__file__).resolve().parent.parent
+
+
 class LogLevel(enum.StrEnum):
     """Possible log levels."""
 
@@ -42,7 +45,7 @@ class Settings(BaseSettings):
     log_level: LogLevel = LogLevel.INFO
     users_secret: str = os.getenv("USERS_SECRET", "")
     # Variables for the database
-    db_file: Path = TEMP_DIR / "db.sqlite3"
+    db_file: Path = PROJECT_DIR / "db.sqlite3"
     db_echo: bool = False
 
     # Variables for Redis
@@ -73,18 +76,17 @@ class Settings(BaseSettings):
     kafka_bootstrap_servers: List[str] = ["localhost:9092"]
     nats_hosts: list[str] = ["nats://localhost:4222"]
 
+    plugin_dir: Path = PROJECT_DIR / "plugins"
 
     @property
-    def db_url(self) ->str:
+    def db_url(self) -> str:
         """
         Assemble database URL from settings.
 
         :return: database URL.
         """
-        return (
-            "sqlite+aiosqlite:"
-            f"///{self.db_file}"
-        )
+        return f"sqlite+aiosqlite:///{self.db_file}"
+
     @property
     def redis_url(self) -> URL:
         """
@@ -103,6 +105,7 @@ class Settings(BaseSettings):
             password=self.redis_pass,
             path=path,
         )
+
     @property
     def rabbit_url(self) -> URL:
         """
@@ -120,11 +123,10 @@ class Settings(BaseSettings):
         )
 
     model_config = SettingsConfigDict(
-        env_file = ".env",
-        env_prefix = "HIGHWAYVIEW_",
-        env_file_encoding = "utf-8",
+        env_file=".env",
+        env_prefix="HIGHWAYVIEW_",
+        env_file_encoding="utf-8",
     )
-
 
 
 settings = Settings()

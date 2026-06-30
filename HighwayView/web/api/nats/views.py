@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends
 from HighwayView.services.nats.dependencies import get_nats
 from HighwayView.web.api.nats.schema import NatsMessage
-from natsrpy import Nats
+from nats.aio.client import Client
 
 router = APIRouter()
 
@@ -9,7 +9,7 @@ router = APIRouter()
 @router.post("/")
 async def publish_nats_message(
     nats_message: NatsMessage,
-    nats: Nats = Depends(get_nats),
+    nats: Client = Depends(get_nats),
 ) -> None:
     """
     Sends message to nats.
@@ -17,4 +17,4 @@ async def publish_nats_message(
     :param nats: nats instance.
     :param nats_message: message to publish.
     """
-    await nats.publish(nats_message.subject, nats_message.message)
+    await nats.publish(nats_message.subject, nats_message.message.encode())

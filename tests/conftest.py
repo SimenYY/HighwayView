@@ -11,23 +11,24 @@ from HighwayView.services.redis.dependency import get_redis_pool
 from aio_pika import Channel
 from aio_pika.abc import AbstractExchange, AbstractQueue
 from aio_pika.pool import Pool
-from HighwayView.services.rabbit.dependencies import \
-    get_rmq_channel_pool
-from HighwayView.services.rabbit.lifespan import (init_rabbit,
-                                                                    shutdown_rabbit)
+from HighwayView.services.rabbit.dependencies import get_rmq_channel_pool
+from HighwayView.services.rabbit.lifespan import init_rabbit, shutdown_rabbit
 from aiokafka import AIOKafkaProducer
 from HighwayView.services.kafka.dependencies import get_kafka_producer
-from HighwayView.services.kafka.lifespan import (init_kafka,
-                                                                   shutdown_kafka)
-from natsrpy import Nats
+from HighwayView.services.kafka.lifespan import init_kafka, shutdown_kafka
+from nats.aio.client import Client
 from HighwayView.services.nats.dependencies import get_nats
-from HighwayView.services.nats.lifespan import (init_nats,
-                                                                   shutdown_nats)
+from HighwayView.services.nats.lifespan import init_nats, shutdown_nats
 
 from HighwayView.settings import settings
 from HighwayView.web.application import get_app
-from sqlalchemy.ext.asyncio import (AsyncConnection, AsyncEngine, AsyncSession,
-                                    async_sessionmaker, create_async_engine)
+from sqlalchemy.ext.asyncio import (
+    AsyncConnection,
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 from HighwayView.db.dependencies import get_db_session
 from HighwayView.db.utils import create_database, drop_database
 
@@ -39,7 +40,9 @@ def anyio_backend() -> str:
 
     :return: backend name.
     """
-    return 'asyncio'
+    return "asyncio"
+
+
 @pytest.fixture(scope="session")
 async def _engine(anyio_backend: Any) -> AsyncGenerator[AsyncEngine, None]:
     """
@@ -63,6 +66,7 @@ async def _engine(anyio_backend: Any) -> AsyncGenerator[AsyncEngine, None]:
     finally:
         await engine.dispose()
         await drop_database()
+
 
 @pytest.fixture
 async def dbsession(
@@ -92,6 +96,7 @@ async def dbsession(
         await session.close()
         await trans.rollback()
         await connection.close()
+
 
 @pytest.fixture
 async def test_rmq_pool() -> AsyncGenerator[Channel, None]:
@@ -172,6 +177,7 @@ async def test_queue(
 
         await queue.delete(if_unused=False, if_empty=False)
 
+
 @pytest.fixture
 async def test_kafka_producer() -> AsyncGenerator[AIOKafkaProducer, None]:
     """
@@ -184,13 +190,15 @@ async def test_kafka_producer() -> AsyncGenerator[AIOKafkaProducer, None]:
     yield app_mock.state.kafka_producer
     await shutdown_kafka(app_mock)
 
+
 @pytest.fixture
-async def test_nats() -> AsyncGenerator[Nats, None]:
+async def test_nats() -> AsyncGenerator[Client, None]:
     """Creat test nats client."""
     app_mock = Mock()
     await init_nats(app_mock)
     yield app_mock.state.nats
     await shutdown_nats(app_mock)
+
 
 @pytest.fixture
 async def test_redis_pool() -> AsyncGenerator[ConnectionPool, None]:
@@ -205,13 +213,14 @@ async def test_redis_pool() -> AsyncGenerator[ConnectionPool, None]:
 
     await pool.disconnect()
 
+
 @pytest.fixture
 def fastapi_app(
     dbsession: AsyncSession,
     test_redis_pool: ConnectionPool,
     test_rmq_pool: Pool[Channel],
     test_kafka_producer: AIOKafkaProducer,
-    test_nats: Nats,
+    test_nats: Client,
 ) -> FastAPI:
     """
     Fixture for creating FastAPI app.
@@ -229,8 +238,7 @@ def fastapi_app(
 
 @pytest.fixture
 async def client(
-    fastapi_app: FastAPI,
-    anyio_backend: Any
+    fastapi_app: FastAPI, anyio_backend: Any
 ) -> AsyncGenerator[AsyncClient, None]:
     """
     Fixture that creates client for requesting server.
@@ -238,5 +246,7 @@ async def client(
     :param fastapi_app: the application.
     :yield: client for the app.
     """
-    async with AsyncClient(transport=ASGITransport(fastapi_app), base_url="http://test", timeout=2.0) as ac:
-            yield ac
+    async with AsyncClient(
+        transport=ASGITransport(fastapi_app), base_url="http://test", timeout=2.0
+    ) as ac:
+        yield ac
