@@ -8,6 +8,7 @@ Refactored per first-principles review:
 - Logs support filtering by device_id, level, time range
 """
 
+import asyncio
 from datetime import datetime
 from typing import Any
 
@@ -39,6 +40,48 @@ from HighwayView.web.api.iot.schemas import (
 )
 
 router = APIRouter()
+
+
+async def _ping_device(config: dict) -> bool:
+    """Ping device to check network reachability."""
+    host = config.get("host")
+    if not host:
+        return False
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "ping",
+            "-n",
+            "1",
+            "-w",
+            "1000",
+            host,
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        await asyncio.wait_for(proc.wait(), timeout=2)
+        return proc.returncode == 0
+    except (asyncio.TimeoutError, Exception):
+        return False
+
+
+async def _enrich_device_response(
+    device: Device, device_manager: DeviceManager
+) -> dict:
+    """Convert device to response dict with runtime driver_running status."""
+    data = {
+        "id": device.id,
+        "name": device.name,
+        "protocol_type": device.protocol_type,
+        "config": device.config,
+        "status": device.status,
+        "poll_interval": device.poll_interval,
+        "enabled": device.enabled,
+        "reachable": device.reachable,
+        "driver_running": device.id in device_manager.tasks,
+        "last_seen": device.last_seen,
+        "created_at": device.created_at,
+    }
+    return data
 
 
 # Device control endpoints
@@ -84,48 +127,54 @@ async def write_device(
 
 
 # Device endpoints
-@router.get("/devices", response_model=list[DeviceResponse])
+@router.get("/devices")
 async def list_devices(
+    request: Request,
     session: AsyncSession = Depends(get_db_session),
-) -> list[Device]:
-    """List all devices."""
+) -> list[dict]:
+    """List all devices with runtime driver status."""
     result = await session.execute(select(Device))
-    return list(result.scalars().all())
+    devices = list(result.scalars().all())
+    device_manager: DeviceManager = request.app.state.device_manager
+    return [await _enrich_device_response(d, device_manager) for d in devices]
 
 
-@router.post(
-    "/devices", response_model=DeviceResponse, status_code=status.HTTP_201_CREATED
-)
+@router.post("/devices", status_code=status.HTTP_201_CREATED)
 async def create_device(
     data: DeviceCreate,
+    request: Request,
     session: AsyncSession = Depends(get_db_session),
-) -> Device:
+) -> dict:
     """Create a new device. Points are auto-discovered on start."""
     device = Device(**data.model_dump())
     session.add(device)
     await session.commit()
     await session.refresh(device)
-    return device
+    device_manager: DeviceManager = request.app.state.device_manager
+    return await _enrich_device_response(device, device_manager)
 
 
-@router.get("/devices/{device_id}", response_model=DeviceResponse)
+@router.get("/devices/{device_id}")
 async def get_device(
     device_id: str,
+    request: Request,
     session: AsyncSession = Depends(get_db_session),
-) -> Device:
+) -> dict:
     """Get a device by ID."""
     device = await session.get(Device, device_id)
     if not device:
         raise HTTPException(status_code=404, detail="Device not found")
-    return device
+    device_manager: DeviceManager = request.app.state.device_manager
+    return await _enrich_device_response(device, device_manager)
 
 
-@router.put("/devices/{device_id}", response_model=DeviceResponse)
+@router.put("/devices/{device_id}")
 async def update_device(
     device_id: str,
     data: DeviceUpdate,
+    request: Request,
     session: AsyncSession = Depends(get_db_session),
-) -> Device:
+) -> dict:
     """Update a device."""
     device = await session.get(Device, device_id)
     if not device:
@@ -134,7 +183,26 @@ async def update_device(
         setattr(device, key, value)
     await session.commit()
     await session.refresh(device)
-    return device
+    device_manager: DeviceManager = request.app.state.device_manager
+    return await _enrich_device_response(device, device_manager)
+
+
+@router.post("/devices/{device_id}/ping")
+async def ping_device(
+    device_id: str,
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+) -> dict:
+    """Ping device to check network reachability."""
+    device = await session.get(Device, device_id)
+    if not device:
+        raise HTTPException(status_code=404, detail="Device not found")
+
+    reachable = await _ping_device(device.config)
+    device.reachable = reachable
+    await session.commit()
+
+    return {"device_id": device_id, "reachable": reachable}
 
 
 @router.delete("/devices/{device_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -210,7 +278,9 @@ async def delete_pipeline(
 @router.get("/logs/device", response_model=list[DeviceLogResponse])
 async def list_device_logs(
     device_id: str | None = Query(None, description="Filter by device ID"),
-    level: str | None = Query(None, description="Filter by log level (info/warning/error)"),
+    level: str | None = Query(
+        None, description="Filter by log level (info/warning/error)"
+    ),
     start_time: datetime | None = Query(None, description="Start time (inclusive)"),
     end_time: datetime | None = Query(None, description="End time (inclusive)"),
     limit: int = Query(100, ge=1, le=1000, description="Max number of logs"),

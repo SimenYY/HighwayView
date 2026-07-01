@@ -18,24 +18,30 @@ async function loadDevices() {
   const el = document.getElementById('devices-table');
   if (!data.length) { el.innerHTML = '<div class="empty">暂无设备，点击「新建设备」接入</div>'; return; }
   el.innerHTML = `<table><thead><tr>
-    <th>名称</th><th>接口</th><th>状态</th><th>轮询</th><th>启用</th><th>最后在线</th><th>操作</th>
+    <th>名称</th><th>驱动</th><th>驱动状态</th><th>网络状态</th><th>轮询</th><th>启用</th><th>最后在线</th><th>操作</th>
   </tr></thead><tbody>${data.map(d => {
     const iface = getIface(d.protocol_type);
     const ifaceName = iface ? esc(iface.name) : d.protocol_type.toUpperCase();
+    const driverStatus = d.driver_running ? '运行中' : '已停止';
+    const driverBadge = d.driver_running ? 'badge-success' : 'badge-offline';
+    const networkStatus = d.reachable ? '在线' : '离线';
+    const networkBadge = d.reachable ? 'badge-online' : 'badge-offline';
     return `<tr>
     <td><span class="mono">${esc(d.name)}</span></td>
     <td><span class="badge badge-protocol">${ifaceName}</span></td>
-    <td><span class="badge badge-${d.status}">${d.status === 'online' ? '在线' : d.status === 'offline' ? '离线' : '错误'}</span></td>
+    <td><span class="badge ${driverBadge}">${driverStatus}</span></td>
+    <td><span class="badge ${networkBadge}">${networkStatus}</span></td>
     <td class="mono">${d.poll_interval}秒</td>
     <td>${d.enabled ? '<span class="badge badge-success">已启用</span>' : '<span class="badge badge-offline">已禁用</span>'}</td>
     <td class="mono" style="font-size:11px;color:var(--text-2)">${d.last_seen ? fmtDate(d.last_seen) : '-'}</td>
-    <td style="display:flex;gap:4px">
+    <td style="display:flex;gap:4px;flex-wrap:wrap">
       <button class="btn btn-sm" onclick="showDeviceDetail('${d.id}')">详情</button>
-      <button class="btn btn-sm" onclick="startDevice('${d.id}')" ${d.status === 'online' ? 'disabled' : ''}>启动</button>
-      <button class="btn btn-sm" onclick="stopDevice('${d.id}')" ${d.status === 'offline' ? 'disabled' : ''}>停止</button>
-      <button class="btn btn-sm" onclick="showEditDevice('${d.id}')">编辑</button>
+      <button class="btn btn-sm" onclick="startDevice('${d.id}')" ${d.driver_running ? 'disabled' : ''}>启动</button>
+      <button class="btn btn-sm" onclick="stopDevice('${d.id}')" ${!d.driver_running ? 'disabled' : ''}>停止</button>
+      <button class="btn btn-sm" onclick="pingDevice('${d.id}')">检测</button>
+      <button class="btn btn-sm" onclick="showEditDevice('${d.id}')" ${d.driver_running ? 'disabled' : ''}>编辑</button>
       <button class="btn btn-sm" onclick="copyDevice('${d.id}')">复制</button>
-      <button class="btn btn-danger btn-sm" onclick="deleteDevice('${d.id}')">删除</button>
+      <button class="btn btn-danger btn-sm" onclick="deleteDevice('${d.id}')" ${d.driver_running ? 'disabled' : ''}>删除</button>
     </td>
   </tr>`;
   }).join('')}</tbody></table>`;
@@ -108,7 +114,7 @@ async function showCreateDevice(fillConfig) {
   await loadInterfaces();
   openModal('新建设备', `
     <div class="form-group"><label class="form-label">名称 <span style="color:var(--danger)">*</span></label><input class="form-input" id="dev-name" placeholder="输入设备名称"></div>
-    <div class="form-group"><label class="form-label">设备接口 <span style="color:var(--danger)">*</span></label>
+    <div class="form-group"><label class="form-label">设备驱动 <span style="color:var(--danger)">*</span></label>
       <select class="form-select" id="dev-protocol" onchange="onIfaceChange(true)">${buildInterfaceOptions('')}</select></div>
     <div id="dev-config-hint" style="margin-bottom:12px"></div>
     <div class="form-group"><label class="form-label">连接配置 (JSON) <span style="color:var(--danger)">*</span></label><textarea class="form-textarea" id="dev-config" rows="5"></textarea></div>
@@ -138,7 +144,7 @@ async function showEditDevice(id) {
   const iface = getIface(d.protocol_type);
   openModal('编辑设备', `
     <div class="form-group"><label class="form-label">名称</label><input class="form-input" id="dev-name" value="${esc(d.name)}"></div>
-    <div class="form-group"><label class="form-label">设备接口</label><div class="mono" style="padding:8px;background:var(--bg-2);border-radius:var(--radius);font-size:12px">${iface ? esc(iface.name) : d.protocol_type} ${iface ? `(${iface.transport.toUpperCase()})` : ''}</div></div>
+    <div class="form-group"><label class="form-label">设备驱动</label><div class="mono" style="padding:8px;background:var(--bg-2);border-radius:var(--radius);font-size:12px">${iface ? esc(iface.name) : d.protocol_type} ${iface ? `(${iface.transport.toUpperCase()})` : ''}</div></div>
     <div class="form-group"><label class="form-label">连接配置 (JSON)</label><textarea class="form-textarea" id="dev-config">${JSON.stringify(d.config, null, 2)}</textarea></div>
     <div class="form-group"><label class="form-label">轮询间隔 (秒)</label><input class="form-input" id="dev-poll" type="number" value="${d.poll_interval}"></div>
     <div class="form-group"><label class="form-label">启用状态</label>
@@ -185,6 +191,16 @@ async function stopDevice(id) {
   catch (e) { toast(e.message, 'error'); }
 }
 
+async function pingDevice(id) {
+  try {
+    toast('正在检测设备网络...');
+    const result = await api('/devices/' + id + '/ping', { method: 'POST' });
+    toast(result.reachable ? '设备在线' : '设备离线', result.reachable ? 'success' : 'error');
+    loadDevices();
+  }
+  catch (e) { toast(e.message, 'error'); }
+}
+
 async function showDeviceDetail(deviceId) {
   currentDeviceId = deviceId;
   const device = await api('/devices/' + deviceId);
@@ -196,8 +212,19 @@ async function showDeviceDetail(deviceId) {
   document.getElementById('breadcrumb').textContent = '/ 设备管理 / ' + device.name;
   document.getElementById('page-title').textContent = device.name;
   document.getElementById('device-detail-name').textContent = device.name;
-  document.getElementById('device-detail-status').className = `badge badge-${device.status}`;
-  document.getElementById('device-detail-status').textContent = device.status === 'online' ? '在线' : '离线';
+
+  // 驱动状态
+  const driverStatusEl = document.getElementById('device-detail-status');
+  driverStatusEl.className = `badge ${device.driver_running ? 'badge-success' : 'badge-offline'}`;
+  driverStatusEl.textContent = device.driver_running ? '运行中' : '已停止';
+
+  // 网络状态
+  const networkStatusEl = document.getElementById('device-detail-network');
+  if (networkStatusEl) {
+    networkStatusEl.className = `badge ${device.reachable ? 'badge-online' : 'badge-offline'}`;
+    networkStatusEl.textContent = device.reachable ? '在线' : '离线';
+  }
+
   document.getElementById('device-detail-protocol').textContent = iface ? iface.name : device.protocol_type;
   document.getElementById('device-detail-poll-interval').textContent = device.poll_interval + '秒';
   document.getElementById('device-detail-config').textContent = JSON.stringify(device.config, null, 2);
@@ -230,8 +257,18 @@ function connectDetailWs(deviceId) {
     try {
       const msg = JSON.parse(e.data);
       if (msg.type === 'status') {
-        const el = document.getElementById('device-detail-status');
-        if (el) { el.className = `badge badge-${msg.status}`; el.textContent = msg.status === 'online' ? '在线' : '离线'; }
+        // 更新驱动状态
+        const driverEl = document.getElementById('device-detail-status');
+        if (driverEl && msg.driver_running !== undefined) {
+          driverEl.className = `badge ${msg.driver_running ? 'badge-success' : 'badge-offline'}`;
+          driverEl.textContent = msg.driver_running ? '运行中' : '已停止';
+        }
+        // 更新网络状态
+        const networkEl = document.getElementById('device-detail-network');
+        if (networkEl && msg.reachable !== undefined) {
+          networkEl.className = `badge ${msg.reachable ? 'badge-online' : 'badge-offline'}`;
+          networkEl.textContent = msg.reachable ? '在线' : '离线';
+        }
       } else if (msg.type === 'data') {
         for (const [addr, val] of Object.entries(msg.data)) {
           const row = document.querySelector(`tr[data-point-address="${addr}"]`);

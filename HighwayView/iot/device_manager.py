@@ -362,7 +362,9 @@ class DeviceManager:
         try:
             from HighwayView.web.api.ws import ws_manager
 
-            await ws_manager.broadcast_status(device_id, status.value)
+            driver_running = device_id in self.tasks
+            reachable = status != DeviceStatus.OFFLINE
+            await ws_manager.broadcast_status(device_id, driver_running, reachable)
         except Exception as e:
             logger.warning(f"Failed to broadcast status for device {device_id}: {e}")
 

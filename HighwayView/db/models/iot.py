@@ -39,6 +39,7 @@ class ProtocolType(str, enum.Enum):
     transport + data parsing + data point definitions).
     Others are legacy protocol adapters (transport-only, need manual point config).
     """
+
     MQTT = "mqtt"
     MODBUS_TCP = "modbus_tcp"
     TCP = "tcp"
@@ -89,6 +90,11 @@ class Device(Base):
         comment="Polling interval in seconds",
     )
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    reachable: Mapped[bool] = mapped_column(
+        Boolean,
+        default=True,
+        comment="Network reachable (updated by ping)",
+    )
     last_seen: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime,

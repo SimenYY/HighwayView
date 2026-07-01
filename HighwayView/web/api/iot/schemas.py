@@ -20,7 +20,9 @@ from HighwayView.db.models.iot import DeviceStatus, ProtocolType
 class DeviceCreate(BaseModel):
     name: str = Field(..., description="Device name")
     protocol_type: ProtocolType = Field(..., description="Protocol/interface type")
-    config: dict = Field(default_factory=dict, description="Connection config {host, port, ...}")
+    config: dict = Field(
+        default_factory=dict, description="Connection config {host, port, ...}"
+    )
     poll_interval: int = Field(5, description="Polling interval in seconds")
     enabled: bool = Field(True, description="Whether device is enabled")
 
@@ -33,6 +35,8 @@ class DeviceResponse(BaseModel):
     status: DeviceStatus
     poll_interval: int
     enabled: bool
+    reachable: bool = True
+    driver_running: bool = False
     last_seen: Optional[datetime]
     created_at: datetime
 
@@ -73,7 +77,8 @@ class PipelineCreate(BaseModel):
         None, description="Source device ID (None for all devices)"
     )
     action: dict = Field(
-        ..., description='Action config, e.g. {"type":"forward_mqtt","broker":"...","topic_prefix":"..."}'
+        ...,
+        description='Action config, e.g. {"type":"forward_mqtt","broker":"...","topic_prefix":"..."}',
     )
     enabled: bool = Field(True, description="Whether pipeline is enabled")
 
