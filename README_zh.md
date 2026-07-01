@@ -119,9 +119,9 @@ uv sync --locked
 uv run uvicorn HighwayView.web.application:get_app --host 127.0.0.1 --port 8001 --factory
 ```
 
-## Windows 生产部署
+## Windows 生产部署（离线部署）
 
-本节介绍如何在 Windows 服务器上部署 HighwayView 生产环境（不使用 Docker）。
+本节介绍如何在 Windows 服务器上离线部署 HighwayView 生产环境（不使用 Docker，无需服务器联网）。
 
 部署流程分三步：**开发机打包 → 服务器安装 → 启动服务**。
 
@@ -137,6 +137,7 @@ uv run uvicorn HighwayView.web.application:get_app --host 127.0.0.1 --port 8001 
 
 - 复制平台源码（排除 `.venv`、`db.sqlite3`、`.git` 等）
 - 复制 `highway_sdk` 源码（项目同级目录的 `..\highway_sdk`）
+- 通过 `uv pip freeze` 生成 `requirements.txt`，再用 `pip download` 下载所有依赖 wheel 到 `wheelhouse/` 目录
 - 复制部署脚本和 `.env.example` 配置模板
 - 压缩为 `dist\HighwayView-deploy.zip`
 
@@ -161,16 +162,23 @@ uv run uvicorn HighwayView.web.application:get_app --host 127.0.0.1 --port 8001 
 HighwayView-deploy\
 ├── HighwayView\          # 平台源码
 ├── highway_sdk\          # SDK 源码
+├── wheelhouse\           # 离线 wheel 包（约 115 个）
+├── requirements.txt      # 依赖清单
 ├── .env.example          # 配置模板
 ├── install.bat           # 安装脚本
 └── run.bat               # 启动脚本
 ```
 
-`install.bat` 会依次执行：
+`install.bat` 会自动检测 `wheelhouse` 目录：
+
+- **有 wheelhouse**（离线模式）：`uv pip install --no-index --find-links=wheelhouse -r requirements.txt`
+- **无 wheelhouse**（在线模式）：`uv sync --locked --no-dev`
+
+安装流程：
 
 1. 检查 uv 是否已安装
 2. 首次运行时从 `.env.example` 创建 `.env`（请编辑后再运行一次）
-3. `uv sync --locked --no-dev` 安装平台依赖
+3. 安装平台依赖（离线/在线自动选择）
 4. `uv pip install highway_sdk` 安装本地 SDK
 5. `uv run alembic upgrade head` 初始化数据库
 
@@ -226,11 +234,11 @@ nssm start HighwayView
 
 ### 4. 升级部署
 
-后续代码更新后，重新打包并替换服务器上的 `HighwayView` 目录，然后：
+后续代码更新后，重新打包并替换服务器上的 `HighwayView` 目录和 `wheelhouse` 目录，然后：
 
 ```powershell
 cd D:\HighwayView-deploy\HighwayView
-uv sync --locked --no-dev
+uv pip install --no-index --find-links=..\wheelhouse -r ..\requirements.txt
 uv pip install ..\highway_sdk
 uv run alembic upgrade head
 nssm restart HighwayView
