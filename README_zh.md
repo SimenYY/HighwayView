@@ -6,9 +6,9 @@
 
 ### 1. 环境准备
 
-#### 安装 Python 3.11+
+#### 安装 Python 3.12+
 
-从 [Python 官网](https://www.python.org/downloads/) 下载并安装 Python 3.11 或更高版本。
+从 [Python 官网](https://www.python.org/downloads/) 下载并安装 Python 3.12 或更高版本（`pyproject.toml` 要求 `>=3.12`）。
 
 安装时勾选 **"Add Python to PATH"**。
 
@@ -99,7 +99,7 @@ uv run uvicorn HighwayView.web.application:get_app --host 127.0.0.1 --port 8000 
 确保 Python 已添加到 PATH，或尝试：
 
 ```powershell
-py -3.11 -m pip install uv
+py -3.12 -m pip install uv
 ```
 
 #### Q: uv sync 失败
@@ -117,6 +117,123 @@ uv sync --locked
 
 ```powershell
 uv run uvicorn HighwayView.web.application:get_app --host 127.0.0.1 --port 8001 --factory
+```
+
+## Windows 生产部署
+
+本节介绍如何在 Windows 服务器上部署 HighwayView 生产环境（不使用 Docker）。
+
+部署流程分三步：**开发机打包 → 服务器安装 → 启动服务**。
+
+### 1. 开发机打包
+
+在开发机（即当前项目目录）运行打包脚本：
+
+```powershell
+.\scripts\pack.bat
+```
+
+脚本会：
+
+- 复制平台源码（排除 `.venv`、`db.sqlite3`、`.git` 等）
+- 复制 `highway_sdk` 源码（项目同级目录的 `..\highway_sdk`）
+- 复制部署脚本和 `.env.example` 配置模板
+- 压缩为 `dist\HighwayView-deploy.zip`
+
+将生成的 `dist\HighwayView-deploy.zip` 复制到目标服务器。
+
+> **说明**：`highway_sdk` 不在 `pyproject.toml` 的 dependencies 中，是本地依赖，因此打包时必须包含其源码。
+
+### 2. 服务器安装
+
+#### 前置条件
+
+服务器需要安装：
+
+- **Python 3.12+**（勾选 "Add Python to PATH"）
+- **uv**：`powershell -c "irm https://astral.sh/uv/install.ps1 | iex"`
+
+#### 安装步骤
+
+将 zip 包解压到任意目录（如 `D:\HighwayView-deploy`），双击运行 `install.bat`：
+
+```
+HighwayView-deploy\
+├── HighwayView\          # 平台源码
+├── highway_sdk\          # SDK 源码
+├── .env.example          # 配置模板
+├── install.bat           # 安装脚本
+└── run.bat               # 启动脚本
+```
+
+`install.bat` 会依次执行：
+
+1. 检查 uv 是否已安装
+2. 首次运行时从 `.env.example` 创建 `.env`（请编辑后再运行一次）
+3. `uv sync --locked --no-dev` 安装平台依赖
+4. `uv pip install highway_sdk` 安装本地 SDK
+5. `uv run alembic upgrade head` 初始化数据库
+
+#### 配置 .env
+
+首次运行 `install.bat` 会创建 `.env`，请编辑以下关键项：
+
+```ini
+# 监听所有网卡以便外部访问
+HIGHWAYVIEW_HOST=0.0.0.0
+HIGHWAYVIEW_PORT=8000
+
+# 生产环境必须关闭 reload
+HIGHWAYVIEW_RELOAD=False
+HIGHWAYVIEW_ENVIRONMENT=prod
+
+# 必须修改为随机字符串（fastapi-users 密钥）
+USERS_SECRET=<请改为32位以上的随机字符串>
+```
+
+修改保存后再次运行 `install.bat` 完成依赖安装和数据库初始化。
+
+### 3. 启动服务
+
+#### 前台运行（验证用）
+
+```powershell
+.\run.bat
+```
+
+启动后访问 `http://<服务器IP>:8000` 验证服务正常，`Ctrl+C` 停止。
+
+#### 注册为 Windows 服务（推荐生产用）
+
+使用 [NSSM](https://nssm.cc/) 将服务注册为后台运行、开机自启：
+
+```powershell
+# 1. 下载 nssm.exe 并放到 PATH 或当前目录
+# 2. 注册服务（路径需为绝对路径）
+nssm install HighwayView "C:\path\to\uv.exe" run python -m HighwayView
+nssm set HighwayView AppDirectory "D:\HighwayView-deploy\HighwayView"
+nssm set HighwayView AppStdout "D:\HighwayView-deploy\HighwayView\logs\service.out"
+nssm set HighwayView AppStderr "D:\HighwayView-deploy\HighwayView\logs\service.err"
+
+# 3. 启动服务
+nssm start HighwayView
+
+# 常用命令：
+# nssm stop HighwayView     # 停止
+# nssm restart HighwayView  # 重启
+# nssm remove HighwayView confirm  # 卸载服务
+```
+
+### 4. 升级部署
+
+后续代码更新后，重新打包并替换服务器上的 `HighwayView` 目录，然后：
+
+```powershell
+cd D:\HighwayView-deploy\HighwayView
+uv sync --locked --no-dev
+uv pip install ..\highway_sdk
+uv run alembic upgrade head
+nssm restart HighwayView
 ```
 
 ## UV
