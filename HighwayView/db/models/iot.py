@@ -1,4 +1,14 @@
-"""IoT platform models: device templates, devices, data points, pipelines, rules, logs."""
+"""IoT platform models: devices, data points, pipelines, logs.
+
+Refactored per first-principles review:
+- Removed DeviceTemplate (redundant abstraction, config_schema/points_schema never used)
+- Removed Rule (duplicate of Pipeline)
+- Removed PipelineAction enum (dead code)
+- Device now stores protocol_type directly (no template FK)
+- DeviceLog added level field for log level filtering
+- Pipeline simplified: removed filter_expr/transform_expr (eval was overkill)
+- PipelineLog removed rule_id (Rule table deleted)
+"""
 
 import enum
 import uuid
@@ -11,6 +21,7 @@ from sqlalchemy import (
     Enum,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -22,6 +33,12 @@ from HighwayView.db.base import Base
 
 
 class ProtocolType(str, enum.Enum):
+    """Supported device protocols.
+
+    VMS_* are highway_sdk vendor protocols (complete implementations with
+    transport + data parsing + data point definitions).
+    Others are legacy protocol adapters (transport-only, need manual point config).
+    """
     MQTT = "mqtt"
     MODBUS_TCP = "modbus_tcp"
     TCP = "tcp"
@@ -29,13 +46,12 @@ class ProtocolType(str, enum.Enum):
     HTTP = "http"
     WEBSOCKET = "websocket"
     OPC_UA = "opcua"
-    # Highway SDK vendor protocols
+    # Highway SDK vendor protocols (complete device interfaces)
     VMS_DIANMING = "vms_dianming"
     VMS_FENGHAI = "vms_fenghai"
     VMS_SANXI = "vms_sanxi"
     VMS_NOVA = "vms_nova"
     VMS_XIANKE = "vms_xianke"
-    VMS_JINXIAO = "vms_jinxiao"
 
 
 class DeviceStatus(str, enum.Enum):
@@ -44,42 +60,12 @@ class DeviceStatus(str, enum.Enum):
     ERROR = "error"
 
 
-class PipelineAction(str, enum.Enum):
-    FORWARD_MQTT = "forward_mqtt"
-    FORWARD_KAFKA = "forward_kafka"
-    FORWARD_HTTP = "forward_http"
-    STORE_DB = "store_db"
-    WEBHOOK = "webhook"
-
-
-class DeviceTemplate(Base):
-    """Protocol adapter template - defines how to connect to a type of device."""
-
-    __tablename__ = "device_template"
-
-    id: Mapped[str] = mapped_column(
-        String(36),
-        primary_key=True,
-        default=lambda: str(uuid.uuid4()),
-    )
-    name: Mapped[str] = mapped_column(String(200), unique=True)
-    protocol: Mapped[ProtocolType] = mapped_column(Enum(ProtocolType))
-    description: Mapped[str] = mapped_column(Text, default="")
-    # JSON schema for connection config, e.g. {"host": "str", "port": "int"}
-    config_schema: Mapped[dict] = mapped_column(JSON, default=dict)
-    # JSON schema for data points definition
-    points_schema: Mapped[dict] = mapped_column(JSON, default=dict)
-    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime,
-        server_default=func.now(),
-    )
-
-    devices: Mapped[list["Device"]] = relationship(back_populates="template")
-
-
 class Device(Base):
-    """A concrete device instance linked to a template."""
+    """A concrete device instance.
+
+    Stores protocol_type directly (no template indirection).
+    config holds connection parameters, e.g. {"host": "192.168.1.1", "port": 502}.
+    """
 
     __tablename__ = "device"
 
@@ -89,9 +75,8 @@ class Device(Base):
         default=lambda: str(uuid.uuid4()),
     )
     name: Mapped[str] = mapped_column(String(200))
-    template_id: Mapped[str] = mapped_column(
-        ForeignKey("device_template.id"),
-    )
+    # Protocol type directly on device (no template FK)
+    protocol_type: Mapped[ProtocolType] = mapped_column(Enum(ProtocolType))
     # Actual connection config, e.g. {"host": "192.168.1.1", "port": 502}
     config: Mapped[dict] = mapped_column(JSON, default=dict)
     status: Mapped[DeviceStatus] = mapped_column(
@@ -110,7 +95,6 @@ class Device(Base):
         server_default=func.now(),
     )
 
-    template: Mapped[DeviceTemplate] = relationship(back_populates="devices")
     points: Mapped[list["DataPoint"]] = relationship(
         back_populates="device",
         cascade="all, delete-orphan",
@@ -118,7 +102,12 @@ class Device(Base):
 
 
 class DataPoint(Base):
-    """A data point on a device - defines what data to read."""
+    """A data point on a device - auto-discovered from device interface.
+
+    For highway_sdk (VMS) devices, points are auto-created on device start
+    by scanning get_xxx methods. For push-mode devices, unknown tags are
+    auto-created on first receipt.
+    """
 
     __tablename__ = "data_point"
 
@@ -146,7 +135,12 @@ class DataPoint(Base):
 
 
 class Pipeline(Base):
-    """Data flow pipeline: filter -> transform -> forward."""
+    """Data forwarding pipeline: device points -> MQTT (or other action).
+
+    Simplified per first-principles: removed filter_expr/transform_expr (eval
+    was overkill for simple IoT forwarding). action dict holds config like:
+    {"type": "forward_mqtt", "broker": "...", "port": 1883, "topic_prefix": "..."}
+    """
 
     __tablename__ = "pipeline"
 
@@ -156,42 +150,12 @@ class Pipeline(Base):
         default=lambda: str(uuid.uuid4()),
     )
     name: Mapped[str] = mapped_column(String(200), unique=True)
-    # Source: device_id or "*" for all
+    # Source: device_id or None for all devices
     source_device_id: Mapped[str | None] = mapped_column(
         ForeignKey("device.id"),
         nullable=True,
     )
-    # Filter expression (simple Python-like expression)
-    filter_expr: Mapped[str | None] = mapped_column(Text, nullable=True)
-    # Transform expression
-    transform_expr: Mapped[str | None] = mapped_column(Text, nullable=True)
-    # Action config: {"action": "forward_mqtt", "config": {...}}
-    action: Mapped[dict] = mapped_column(JSON, default=dict)
-    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime,
-        server_default=func.now(),
-    )
-
-
-class Rule(Base):
-    """Condition-based trigger rule."""
-
-    __tablename__ = "rule"
-
-    id: Mapped[str] = mapped_column(
-        String(36),
-        primary_key=True,
-        default=lambda: str(uuid.uuid4()),
-    )
-    name: Mapped[str] = mapped_column(String(200), unique=True)
-    source_device_id: Mapped[str | None] = mapped_column(
-        ForeignKey("device.id"),
-        nullable=True,
-    )
-    # Condition expression, e.g. "value > 80"
-    condition: Mapped[str] = mapped_column(Text)
-    # Action to take when condition is met
+    # Action config: {"type": "forward_mqtt", "broker": "...", "topic_prefix": "..."}
     action: Mapped[dict] = mapped_column(JSON, default=dict)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(
@@ -201,7 +165,11 @@ class Rule(Base):
 
 
 class DeviceLog(Base):
-    """Device communication log."""
+    """Device communication log with severity level.
+
+    level field enables filtering by info/warning/error.
+    Index on (device_id, level, created_at) for efficient log queries.
+    """
 
     __tablename__ = "device_log"
 
@@ -220,15 +188,25 @@ class DeviceLog(Base):
         default="in",
         comment="in/out",
     )
+    # Log level: info/warning/error (aligned with loguru levels)
+    level: Mapped[str] = mapped_column(
+        String(20),
+        default="info",
+        comment="info/warning/error",
+    )
     payload: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime,
         server_default=func.now(),
     )
 
+    __table_args__ = (
+        Index("idx_device_log_filter", "device_id", "level", "created_at"),
+    )
+
 
 class PipelineLog(Base):
-    """Data pipeline execution log."""
+    """Pipeline execution log."""
 
     __tablename__ = "pipeline_log"
 
@@ -237,15 +215,11 @@ class PipelineLog(Base):
         primary_key=True,
         default=lambda: str(uuid.uuid4()),
     )
-    pipeline_id: Mapped[str] = mapped_column(
+    pipeline_id: Mapped[str | None] = mapped_column(
         ForeignKey("pipeline.id"),
         nullable=True,
     )
-    rule_id: Mapped[str] = mapped_column(
-        ForeignKey("rule.id"),
-        nullable=True,
-    )
-    device_id: Mapped[str] = mapped_column(
+    device_id: Mapped[str | None] = mapped_column(
         ForeignKey("device.id"),
         nullable=True,
     )
