@@ -1,4 +1,11 @@
-"""Data pipeline engine for IoT data flow."""
+"""Data pipeline engine for IoT data forwarding.
+
+Simplified per first-principles review:
+- Removed eval-based filter/transform (overkill for simple IoT forwarding)
+- Removed Kafka/webhook actions (YAGNI - only MQTT forwarding needed)
+- Pipeline action config: {"type":"forward_mqtt","broker":"...","port":1883,"topic_prefix":"..."}
+"""
+
 import asyncio
 import json
 from datetime import datetime
@@ -8,21 +15,18 @@ from loguru import logger
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from HighwayView.db.models.iot import (
-    DataPoint,
-    Device,
-    Pipeline,
-    PipelineLog,
-)
+from HighwayView.db.models.iot import DataPoint, Pipeline, PipelineLog
 
 
 class PipelineEngine:
-    """Engine for processing data through pipelines."""
+    """Engine for forwarding device data via configured pipelines."""
 
     def __init__(self, session_factory):
         self.session_factory = session_factory
         self.running = False
         self.task = None
+        # Cache MQTT clients by broker config to avoid reconnect every cycle
+        self._mqtt_clients: dict[str, Any] = {}
 
     async def start(self):
         """Start the pipeline engine."""
@@ -39,10 +43,17 @@ class PipelineEngine:
                 await self.task
             except asyncio.CancelledError:
                 pass
+        # Disconnect cached MQTT clients
+        for client in self._mqtt_clients.values():
+            try:
+                client.disconnect()
+            except Exception:
+                pass
+        self._mqtt_clients.clear()
         logger.info("Pipeline engine stopped")
 
     async def _process_loop(self):
-        """Main processing loop."""
+        """Main processing loop - polls data points and forwards via pipelines."""
         while self.running:
             try:
                 await self._process_pipelines()
@@ -68,7 +79,7 @@ class PipelineEngine:
                     logger.error(f"Error processing pipeline {pipeline.name}: {e}")
 
     async def _process_pipeline(self, session: AsyncSession, pipeline: Pipeline):
-        """Process a single pipeline."""
+        """Process a single pipeline - forward data points to configured action."""
         # Get data points to process
         if pipeline.source_device_id:
             result = await session.execute(
@@ -80,58 +91,21 @@ class PipelineEngine:
         points = result.scalars().all()
 
         for point in points:
+            if point.value is None:
+                continue
             try:
-                # Apply filter
-                if pipeline.filter_expr:
-                    if not self._evaluate_filter(pipeline.filter_expr, point):
-                        continue
-
-                # Apply transform
-                transformed_value = point.value
-                if pipeline.transform_expr:
-                    transformed_value = self._evaluate_transform(
-                        pipeline.transform_expr, point
-                    )
-
-                # Execute action
-                await self._execute_action(session, pipeline, point, transformed_value)
-
+                await self._execute_action(session, pipeline, point)
             except Exception as e:
-                logger.error(f"Error processing point {point.name} in pipeline {pipeline.name}: {e}")
-
-    def _evaluate_filter(self, filter_expr: str, point: DataPoint) -> bool:
-        """Evaluate filter expression."""
-        try:
-            context = {
-                "value": point.value,
-                "point_name": point.name,
-                "device_id": point.device_id,
-                "unit": point.unit,
-            }
-            return bool(eval(filter_expr, {"__builtins__": {}}, context))
-        except Exception:
-            return False
-
-    def _evaluate_transform(self, transform_expr: str, point: DataPoint) -> Any:
-        """Evaluate transform expression."""
-        try:
-            context = {
-                "value": point.value,
-                "point_name": point.name,
-                "device_id": point.device_id,
-                "unit": point.unit,
-            }
-            return eval(transform_expr, {"__builtins__": {}}, context)
-        except Exception:
-            return point.value
+                logger.error(
+                    f"Error forwarding point {point.name} in pipeline {pipeline.name}: {e}"
+                )
 
     async def _execute_action(
-        self, session: AsyncSession, pipeline: Pipeline, point: DataPoint, value: Any
+        self, session: AsyncSession, pipeline: Pipeline, point: DataPoint
     ):
-        """Execute pipeline action."""
-        action = pipeline.action
+        """Execute pipeline forwarding action."""
+        action = pipeline.action or {}
         action_type = action.get("type")
-        config = action.get("config", {})
 
         input_data = json.dumps({
             "point": point.name,
@@ -141,57 +115,50 @@ class PipelineEngine:
 
         try:
             if action_type == "forward_mqtt":
-                await self._forward_mqtt(config, point, value)
-            elif action_type == "forward_kafka":
-                await self._forward_kafka(config, point, value)
-            elif action_type == "webhook":
-                await self._forward_webhook(config, point, value)
-            elif action_type == "store_db":
-                pass  # Already stored in database
+                await self._forward_mqtt(action, point)
+            else:
+                logger.warning(f"Unknown action type: {action_type}")
+                return
 
-            output_data = json.dumps({"value": value, "action": action_type})
-            await self._log_pipeline(session, pipeline.id, point.device_id, input_data, output_data, "success")
+            output_data = json.dumps({"value": point.value, "action": action_type})
+            await self._log_pipeline(
+                session, pipeline.id, point.device_id, input_data, output_data, "success"
+            )
 
         except Exception as e:
-            await self._log_pipeline(session, pipeline.id, point.device_id, input_data, None, "failed", str(e))
+            await self._log_pipeline(
+                session, pipeline.id, point.device_id, input_data, None, "failed", str(e)
+            )
             raise
 
-    async def _forward_mqtt(self, config: dict, point: DataPoint, value: Any):
-        """Forward data to MQTT broker."""
+    async def _forward_mqtt(self, config: dict, point: DataPoint):
+        """Forward data to MQTT broker.
+
+        Config: {"broker": "localhost", "port": 1883, "topic_prefix": "highwayview"}
+        Topic: {topic_prefix}/{device_id}/{point_name}
+        """
         import paho.mqtt.client as mqtt
 
-        host = config.get("host", "localhost")
+        broker = config.get("broker", "localhost")
         port = config.get("port", 1883)
-        topic = config.get("topic", f"iot/{point.device_id}/{point.name}")
+        topic_prefix = config.get("topic_prefix", "highwayview")
+        topic = f"{topic_prefix}/{point.device_id}/{point.name}"
 
-        client = mqtt.Client()
-        client.connect(host, port)
-        payload = json.dumps({"value": value, "timestamp": datetime.utcnow().isoformat()})
-        client.publish(topic, payload)
-        client.disconnect()
+        # Cache key by broker:port to reuse connection
+        cache_key = f"{broker}:{port}"
+        client = self._mqtt_clients.get(cache_key)
 
-    async def _forward_kafka(self, config: dict, point: DataPoint, value: Any):
-        """Forward data to Kafka."""
-        # Placeholder for Kafka forwarding
-        logger.info(f"Would forward to Kafka: {value}")
+        if client is None:
+            client = mqtt.Client()
+            client.connect(broker, port)
+            self._mqtt_clients[cache_key] = client
 
-    async def _forward_webhook(self, config: dict, point: DataPoint, value: Any):
-        """Forward data to webhook."""
-        import httpx
-
-        url = config.get("url")
-        if not url:
-            return
-
-        payload = {
-            "point": point.name,
-            "value": value,
-            "device_id": point.device_id,
+        payload = json.dumps({
+            "value": point.value,
+            "raw_value": point.raw_value,
             "timestamp": datetime.utcnow().isoformat(),
-        }
-
-        async with httpx.AsyncClient() as client:
-            await client.post(url, json=payload, timeout=5.0)
+        })
+        client.publish(topic, payload)
 
     async def _log_pipeline(
         self,

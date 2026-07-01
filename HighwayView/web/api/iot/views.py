@@ -1,5 +1,14 @@
-"""IoT platform API views."""
+"""IoT platform API views.
 
+Refactored per first-principles review:
+- Removed template endpoints (template layer deleted)
+- Removed rule endpoints (merged into pipeline)
+- Removed manual point creation (auto-discovered now)
+- Device create/update uses protocol_type directly
+- Logs support filtering by device_id, level, time range
+"""
+
+from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status, Request
@@ -11,29 +20,22 @@ from HighwayView.db.models.iot import (
     DataPoint,
     Device,
     DeviceLog,
-    DeviceTemplate,
     Pipeline,
     PipelineLog,
-    Rule,
 )
 from HighwayView.iot import DeviceManager
 from HighwayView.protocols import ProtocolRegistry
 from HighwayView.web.api.iot.schemas import (
-    DataPointCreate,
     DataPointResponse,
     DeviceCreate,
     DeviceLogResponse,
     DeviceResponse,
-    DeviceTemplateCreate,
-    DeviceTemplateResponse,
     DeviceUpdate,
     DeviceWrite,
+    InterfaceInfo,
     PipelineCreate,
     PipelineLogResponse,
     PipelineResponse,
-    ProtocolInfo,
-    RuleCreate,
-    RuleResponse,
 )
 
 router = APIRouter()
@@ -81,69 +83,6 @@ async def write_device(
     raise HTTPException(status_code=400, detail="Write failed")
 
 
-# Device Template endpoints
-@router.get("/templates", response_model=list[DeviceTemplateResponse])
-async def list_templates(
-    session: AsyncSession = Depends(get_db_session),
-) -> list[DeviceTemplate]:
-    """List all device templates."""
-    result = await session.execute(select(DeviceTemplate))
-    return list(result.scalars().all())
-
-
-@router.post(
-    "/templates",
-    response_model=DeviceTemplateResponse,
-    status_code=status.HTTP_201_CREATED,
-)
-async def create_template(
-    data: DeviceTemplateCreate,
-    session: AsyncSession = Depends(get_db_session),
-) -> DeviceTemplate:
-    """Create a new device template."""
-    template = DeviceTemplate(**data.model_dump())
-    session.add(template)
-    await session.commit()
-    await session.refresh(template)
-    return template
-
-
-@router.get("/templates/{template_id}", response_model=DeviceTemplateResponse)
-async def get_template(
-    template_id: str,
-    session: AsyncSession = Depends(get_db_session),
-) -> DeviceTemplate:
-    """Get a device template by ID."""
-    template = await session.get(DeviceTemplate, template_id)
-    if not template:
-        raise HTTPException(status_code=404, detail="Template not found")
-    return template
-
-
-@router.delete("/templates/{template_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_template(
-    template_id: str,
-    session: AsyncSession = Depends(get_db_session),
-) -> None:
-    """Delete a device template."""
-    template = await session.get(DeviceTemplate, template_id)
-    if not template:
-        raise HTTPException(status_code=404, detail="Template not found")
-
-    result = await session.execute(
-        select(Device).where(Device.template_id == template_id)
-    )
-    devices = result.scalars().all()
-    if devices:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Cannot delete template with {len(devices)} associated devices",
-        )
-
-    await session.delete(template)
-    await session.commit()
-
-
 # Device endpoints
 @router.get("/devices", response_model=list[DeviceResponse])
 async def list_devices(
@@ -161,7 +100,7 @@ async def create_device(
     data: DeviceCreate,
     session: AsyncSession = Depends(get_db_session),
 ) -> Device:
-    """Create a new device."""
+    """Create a new device. Points are auto-discovered on start."""
     device = Device(**data.model_dump())
     session.add(device)
     await session.commit()
@@ -201,9 +140,14 @@ async def update_device(
 @router.delete("/devices/{device_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_device(
     device_id: str,
+    request: Request,
     session: AsyncSession = Depends(get_db_session),
 ) -> None:
-    """Delete a device."""
+    """Delete a device. Stops it first if running."""
+    device_manager: DeviceManager = request.app.state.device_manager
+    if device_id in device_manager.tasks:
+        await device_manager.stop_device(device_id)
+
     device = await session.get(Device, device_id)
     if not device:
         raise HTTPException(status_code=404, detail="Device not found")
@@ -211,48 +155,17 @@ async def delete_device(
     await session.commit()
 
 
-# Data Point endpoints
+# Data Point endpoints (read-only, auto-discovered)
 @router.get("/devices/{device_id}/points", response_model=list[DataPointResponse])
 async def list_points(
     device_id: str,
     session: AsyncSession = Depends(get_db_session),
 ) -> list[DataPoint]:
-    """List all data points for a device."""
+    """List all data points for a device (auto-discovered on device start)."""
     result = await session.execute(
         select(DataPoint).where(DataPoint.device_id == device_id)
     )
     return list(result.scalars().all())
-
-
-@router.post(
-    "/devices/{device_id}/points",
-    response_model=DataPointResponse,
-    status_code=status.HTTP_201_CREATED,
-)
-async def create_point(
-    device_id: str,
-    data: DataPointCreate,
-    session: AsyncSession = Depends(get_db_session),
-) -> DataPoint:
-    """Create a new data point."""
-    point = DataPoint(**data.model_dump())
-    session.add(point)
-    await session.commit()
-    await session.refresh(point)
-    return point
-
-
-@router.delete("/points/{point_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_point(
-    point_id: str,
-    session: AsyncSession = Depends(get_db_session),
-) -> None:
-    """Delete a data point."""
-    point = await session.get(DataPoint, point_id)
-    if not point:
-        raise HTTPException(status_code=404, detail="Point not found")
-    await session.delete(point)
-    await session.commit()
 
 
 # Pipeline endpoints
@@ -293,53 +206,26 @@ async def delete_pipeline(
     await session.commit()
 
 
-# Rule endpoints
-@router.get("/rules", response_model=list[RuleResponse])
-async def list_rules(
-    session: AsyncSession = Depends(get_db_session),
-) -> list[Rule]:
-    """List all rules."""
-    result = await session.execute(select(Rule))
-    return list(result.scalars().all())
-
-
-@router.post("/rules", response_model=RuleResponse, status_code=status.HTTP_201_CREATED)
-async def create_rule(
-    data: RuleCreate,
-    session: AsyncSession = Depends(get_db_session),
-) -> Rule:
-    """Create a new rule."""
-    rule = Rule(**data.model_dump())
-    session.add(rule)
-    await session.commit()
-    await session.refresh(rule)
-    return rule
-
-
-@router.delete("/rules/{rule_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_rule(
-    rule_id: str,
-    session: AsyncSession = Depends(get_db_session),
-) -> None:
-    """Delete a rule."""
-    rule = await session.get(Rule, rule_id)
-    if not rule:
-        raise HTTPException(status_code=404, detail="Rule not found")
-    await session.delete(rule)
-    await session.commit()
-
-
-# Log endpoints
+# Log endpoints - support filtering by device, level, time range
 @router.get("/logs/device", response_model=list[DeviceLogResponse])
 async def list_device_logs(
     device_id: str | None = Query(None, description="Filter by device ID"),
+    level: str | None = Query(None, description="Filter by log level (info/warning/error)"),
+    start_time: datetime | None = Query(None, description="Start time (inclusive)"),
+    end_time: datetime | None = Query(None, description="End time (inclusive)"),
     limit: int = Query(100, ge=1, le=1000, description="Max number of logs"),
     session: AsyncSession = Depends(get_db_session),
 ) -> list[DeviceLog]:
-    """List device logs."""
+    """List device logs with optional filtering by device, level, and time range."""
     query = select(DeviceLog)
     if device_id:
         query = query.where(DeviceLog.device_id == device_id)
+    if level:
+        query = query.where(DeviceLog.level == level)
+    if start_time:
+        query = query.where(DeviceLog.created_at >= start_time)
+    if end_time:
+        query = query.where(DeviceLog.created_at <= end_time)
     query = query.order_by(DeviceLog.created_at.desc()).limit(limit)
     result = await session.execute(query)
     return list(result.scalars().all())
@@ -348,7 +234,6 @@ async def list_device_logs(
 @router.get("/logs/pipeline", response_model=list[PipelineLogResponse])
 async def list_pipeline_logs(
     pipeline_id: str | None = Query(None, description="Filter by pipeline ID"),
-    rule_id: str | None = Query(None, description="Filter by rule ID"),
     limit: int = Query(100, ge=1, le=1000, description="Max number of logs"),
     session: AsyncSession = Depends(get_db_session),
 ) -> list[PipelineLog]:
@@ -356,25 +241,90 @@ async def list_pipeline_logs(
     query = select(PipelineLog)
     if pipeline_id:
         query = query.where(PipelineLog.pipeline_id == pipeline_id)
-    if rule_id:
-        query = query.where(PipelineLog.rule_id == rule_id)
     query = query.order_by(PipelineLog.created_at.desc()).limit(limit)
     result = await session.execute(query)
     return list(result.scalars().all())
 
 
-# Protocol info
-@router.get("/protocols", response_model=list[ProtocolInfo])
-async def list_protocols() -> list[dict[str, Any]]:
-    """List all supported protocols."""
-    protocols = ProtocolRegistry.list_protocols()
+# Device interface info
+@router.get("/interfaces", response_model=list[InterfaceInfo])
+async def list_interfaces() -> list[dict[str, Any]]:
+    """List all available device interfaces with metadata.
+
+    Each interface represents a complete device protocol implementation
+    that includes transport layer, data parsing, and data point definitions.
+    """
     result = []
-    for name in protocols:
+
+    # Highway SDK vendor interfaces (complete implementations)
+    try:
+        from HighwayView.drivers.registry import DriverRegistry
+
+        for protocol_type, vendor in DriverRegistry.list():
+            try:
+                from highway_sdk.vendors.registry import registry as sdk_registry
+
+                meta = sdk_registry.get(vendor)
+                # Discover data points by scanning device class methods
+                data_points = []
+                device_cls = meta.device_class
+                if isinstance(device_cls, str):
+                    import importlib
+
+                    module_path, class_name = device_cls.rsplit(".", 1)
+                    module = importlib.import_module(module_path)
+                    device_cls = getattr(module, class_name)
+
+                for name in dir(device_cls):
+                    if name.startswith("get_") and not name.startswith("_"):
+                        attr = getattr(device_cls, name)
+                        if callable(attr):
+                            point_name = name[4:]  # strip "get_"
+                            data_points.append(
+                                {"name": point_name, "address": point_name}
+                            )
+
+                # Config example with sensible defaults
+                config_example = {
+                    "host": "192.168.1.100",
+                    "port": 5000,
+                }
+
+                result.append(
+                    {
+                        "id": protocol_type,
+                        "name": meta.display_name,
+                        "device_type": meta.device_type,
+                        "transport": "tcp",
+                        "description": meta.description,
+                        "config_schema": config_example,
+                        "data_points": data_points,
+                        "source": "highway_sdk",
+                    }
+                )
+            except Exception:
+                pass
+    except ImportError:
+        pass
+
+    # Legacy protocol interfaces (transport-only, need manual point config)
+    for name in ProtocolRegistry.list_protocols():
+        if name == "udp":
+            transport = "udp"
+        else:
+            transport = "tcp"  # mqtt, http, websocket, modbus_tcp all over TCP
+
         result.append(
             {
-                "name": name,
+                "id": name,
+                "name": name.upper(),
+                "device_type": "generic",
+                "transport": transport,
                 "description": f"{name.upper()} protocol adapter",
                 "config_schema": {},
+                "data_points": [],
+                "source": "legacy",
             }
         )
+
     return result

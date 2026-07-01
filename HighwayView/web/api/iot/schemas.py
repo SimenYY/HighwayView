@@ -1,4 +1,12 @@
-"""IoT platform API schemas."""
+"""IoT platform API schemas.
+
+Refactored per first-principles review:
+- Removed DeviceTemplate schemas (template layer deleted)
+- Removed Rule schemas (merged into Pipeline)
+- Device now uses protocol_type directly (no template_id)
+- Pipeline simplified (no filter_expr/transform_expr)
+- DeviceLog response includes level field
+"""
 
 from datetime import datetime
 from typing import Any, Optional
@@ -8,38 +16,11 @@ from pydantic import BaseModel, Field
 from HighwayView.db.models.iot import DeviceStatus, ProtocolType
 
 
-# Device Template schemas
-class DeviceTemplateCreate(BaseModel):
-    name: str = Field(..., description="Template name")
-    protocol: ProtocolType = Field(..., description="Protocol type")
-    description: Optional[str] = Field("", description="Template description")
-    config_schema: Optional[dict] = Field(
-        default_factory=dict, description="Connection config schema"
-    )
-    points_schema: Optional[dict] = Field(
-        default_factory=dict, description="Data points schema"
-    )
-    enabled: bool = Field(True, description="Whether template is enabled")
-
-
-class DeviceTemplateResponse(BaseModel):
-    id: str
-    name: str
-    protocol: ProtocolType
-    description: str
-    config_schema: dict
-    points_schema: dict
-    enabled: bool
-    created_at: datetime
-
-    model_config = {"from_attributes": True}
-
-
 # Device schemas
 class DeviceCreate(BaseModel):
     name: str = Field(..., description="Device name")
-    template_id: str = Field(..., description="Template ID")
-    config: dict = Field(default_factory=dict, description="Connection config")
+    protocol_type: ProtocolType = Field(..., description="Protocol/interface type")
+    config: dict = Field(default_factory=dict, description="Connection config {host, port, ...}")
     poll_interval: int = Field(5, description="Polling interval in seconds")
     enabled: bool = Field(True, description="Whether device is enabled")
 
@@ -47,7 +28,7 @@ class DeviceCreate(BaseModel):
 class DeviceResponse(BaseModel):
     id: str
     name: str
-    template_id: str
+    protocol_type: ProtocolType
     config: dict
     status: DeviceStatus
     poll_interval: int
@@ -70,17 +51,7 @@ class DeviceWrite(BaseModel):
     value: Any = Field(..., description="Value to write")
 
 
-# Data Point schemas
-class DataPointCreate(BaseModel):
-    device_id: str = Field(..., description="Device ID")
-    name: str = Field(..., description="Point name")
-    address: str = Field(
-        ..., description="Point address (e.g., Modbus register, MQTT topic)"
-    )
-    data_type: str = Field("float", description="Data type (float/int/bool/string)")
-    unit: Optional[str] = Field("", description="Unit of measurement")
-
-
+# Data Point schemas (read-only, auto-discovered)
 class DataPointResponse(BaseModel):
     id: str
     device_id: str
@@ -101,9 +72,9 @@ class PipelineCreate(BaseModel):
     source_device_id: Optional[str] = Field(
         None, description="Source device ID (None for all devices)"
     )
-    filter_expr: Optional[str] = Field(None, description="Filter expression")
-    transform_expr: Optional[str] = Field(None, description="Transform expression")
-    action: dict = Field(..., description="Action configuration")
+    action: dict = Field(
+        ..., description='Action config, e.g. {"type":"forward_mqtt","broker":"...","topic_prefix":"..."}'
+    )
     enabled: bool = Field(True, description="Whether pipeline is enabled")
 
 
@@ -111,31 +82,6 @@ class PipelineResponse(BaseModel):
     id: str
     name: str
     source_device_id: Optional[str]
-    filter_expr: Optional[str]
-    transform_expr: Optional[str]
-    action: dict
-    enabled: bool
-    created_at: datetime
-
-    model_config = {"from_attributes": True}
-
-
-# Rule schemas
-class RuleCreate(BaseModel):
-    name: str = Field(..., description="Rule name")
-    source_device_id: Optional[str] = Field(
-        None, description="Source device ID (None for all devices)"
-    )
-    condition: str = Field(..., description="Condition expression")
-    action: dict = Field(..., description="Action configuration")
-    enabled: bool = Field(True, description="Whether rule is enabled")
-
-
-class RuleResponse(BaseModel):
-    id: str
-    name: str
-    source_device_id: Optional[str]
-    condition: str
     action: dict
     enabled: bool
     created_at: datetime
@@ -149,6 +95,7 @@ class DeviceLogResponse(BaseModel):
     device_id: str
     event_type: str
     direction: str
+    level: str
     payload: Optional[str]
     created_at: datetime
 
@@ -158,7 +105,6 @@ class DeviceLogResponse(BaseModel):
 class PipelineLogResponse(BaseModel):
     id: str
     pipeline_id: Optional[str]
-    rule_id: Optional[str]
     device_id: Optional[str]
     input_data: Optional[str]
     output_data: Optional[str]
@@ -169,8 +115,13 @@ class PipelineLogResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
-# Protocol info
-class ProtocolInfo(BaseModel):
+# Device interface info (from /interfaces endpoint)
+class InterfaceInfo(BaseModel):
+    id: str
     name: str
+    device_type: str
+    transport: str
     description: str
     config_schema: dict[str, Any]
+    data_points: list[dict[str, str]]
+    source: str  # "highway_sdk" or "legacy"

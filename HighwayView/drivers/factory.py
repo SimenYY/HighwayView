@@ -1,11 +1,9 @@
-"""DriverFactory - creates DeviceDriver instances based on device template.
+"""DriverFactory - creates DeviceDriver instances based on device protocol.
 
-This factory determines which driver type to create based on the protocol type:
-- VMS vendor protocols (vms_*) → HighwaySDKDriver
-- Generic protocols (mqtt, modbus_tcp, tcp, etc.) → ProtocolAdapterDriver
+Refactored: Device now stores protocol_type directly (no template indirection).
 
 Usage:
-    driver = DriverFactory.create(device, template)
+    driver = DriverFactory.create(device)
 """
 
 from __future__ import annotations
@@ -18,7 +16,7 @@ from HighwayView.drivers.registry import DriverRegistry
 from HighwayView.protocols.base import ProtocolRegistry
 
 if TYPE_CHECKING:
-    from HighwayView.db.models.iot import Device, DeviceTemplate
+    from HighwayView.db.models.iot import Device
 
 logger = logging.getLogger(__name__)
 
@@ -27,32 +25,25 @@ class DriverFactory:
     """Factory for creating DeviceDriver instances."""
 
     @classmethod
-    def create(
-        cls, device: "Device", template: "DeviceTemplate"
-    ) -> DeviceDriver | None:
+    def create(cls, device: "Device") -> DeviceDriver | None:
         """Create a DeviceDriver based on the device's protocol type.
 
         Args:
-            device: The device model instance.
-            template: The device template model instance.
+            device: The device model instance (has protocol_type + config).
 
         Returns:
             DeviceDriver instance, or None if protocol not supported.
         """
-        protocol_type = template.protocol.value
+        protocol_type = device.protocol_type.value
         config = device.config or {}
 
         # Try highway_sdk drivers first (VMS vendor protocols)
         if DriverRegistry.has(protocol_type):
-            return cls._create_highway_sdk_driver(
-                device, template, protocol_type, config
-            )
+            return cls._create_highway_sdk_driver(protocol_type, config)
 
         # Fall back to legacy ProtocolAdapter
         if ProtocolRegistry.get(protocol_type):
-            return cls._create_protocol_adapter_driver(
-                device, template, protocol_type, config
-            )
+            return cls._create_protocol_adapter_driver(device, protocol_type, config)
 
         logger.error("No driver found for protocol: %s", protocol_type)
         return None
@@ -60,16 +51,10 @@ class DriverFactory:
     @classmethod
     def _create_highway_sdk_driver(
         cls,
-        device: "Device",
-        template: "DeviceTemplate",
         protocol_type: str,
         config: dict,
     ) -> DeviceDriver | None:
-        """Create a HighwaySDKDriver for highway_sdk based protocols.
-
-        The new HighwaySDKDriver uses vendor name instead of protocol class,
-        and supports both pull mode (request-response) and push mode (active reporting).
-        """
+        """Create a HighwaySDKDriver for highway_sdk based protocols."""
         try:
             from HighwayView.drivers.highway_sdk import HighwaySDKDriver
         except ImportError:
@@ -97,7 +82,6 @@ class DriverFactory:
     def _create_protocol_adapter_driver(
         cls,
         device: "Device",
-        template: "DeviceTemplate",
         protocol_type: str,
         config: dict,
     ) -> DeviceDriver | None:

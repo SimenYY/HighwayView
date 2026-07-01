@@ -24,7 +24,7 @@ from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
 from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from HighwayView.iot import DeviceManager, PipelineEngine, RuleEngine
+from HighwayView.iot import DeviceManager, PipelineEngine
 from HighwayView.protocols import ProtocolRegistry  # noqa: F401 - register adapters
 
 
@@ -42,6 +42,7 @@ def _setup_db(app: FastAPI) -> None:  # pragma: no cover
 
     # Configure SQLite for high-concurrency IoT workload (1000+ devices)
     from HighwayView.db.utils import configure_sqlite_for_performance
+
     configure_sqlite_for_performance(engine)
 
     session_factory = async_sessionmaker(
@@ -159,12 +160,11 @@ async def lifespan_setup(
 
     app.state.device_manager = DeviceManager(app.state.db_session_factory)
     app.state.pipeline_engine = PipelineEngine(app.state.db_session_factory)
-    app.state.rule_engine = RuleEngine(app.state.db_session_factory)
     await app.state.device_manager.start()
     await app.state.pipeline_engine.start()
-    await app.state.rule_engine.start()
 
     from HighwayView.plugins import plugin_manager
+
     await plugin_manager.load_plugins()
 
     from HighwayView.db.models.iot import Device
@@ -179,7 +179,6 @@ async def lifespan_setup(
     yield
     await app.state.device_manager.stop()
     await app.state.pipeline_engine.stop()
-    await app.state.rule_engine.stop()
 
     await app.state.db_engine.dispose()
     stop_opentelemetry(app)

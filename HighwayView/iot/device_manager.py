@@ -3,26 +3,18 @@
 Manages device lifecycle: connect → receive data → disconnect.
 Uses unified DeviceDriver interface and DeviceTask for per-device management.
 
-Architecture:
-    DeviceManager
-        ├── DeviceTask (per device, manages asyncio.Task)
-        │   └── DeviceDriver (abstract interface)
-        │       ├── HighwaySDKDriver (highway_sdk, push mode)
-        │       └── ProtocolAdapterDriver (legacy, poll mode)
-        └── DriverFactory (creates drivers based on protocol)
+Refactored per first-principles review:
+- Auto-discovers data points from device interface on start (no manual creation)
+- _write_batch uses upsert logic (auto-creates unknown tags, no silent data loss)
+- Logs include level field (info/warning/error)
+- Device loaded without template (protocol_type stored directly on device)
 
 Data Flow:
     Read Path:
-        Push mode: Device → Protocol.on_message_parsed → Driver.callback → DeviceTask → DeviceManager._handle_data → DB
+        Push mode: Device → Driver.callback → DeviceTask → DeviceManager._handle_data → DB
         Poll mode: DeviceTask._poll_loop → Driver.read → DeviceTask → DeviceManager._handle_data → DB
-
     Write Path:
-        API → DeviceManager.write → DeviceTask.write_queue → DeviceTask._process_queue → Driver.write → Device
-
-Performance Optimization (1000+ devices):
-    - Batch write queue: merge multiple device updates into single DB transaction
-    - Status deduplication: only write to DB when status actually changes
-    - Event-driven push mode: no polling loop, use asyncio.Event for data arrival
+        API → DeviceManager.write → DeviceTask.write_queue → Driver.write → Device
 """
 
 from __future__ import annotations
@@ -86,10 +78,10 @@ class DeviceManager:
     async def start_device(self, device_id: str):
         """Start data collection for a device.
 
-        1. Load device and template from DB.
-        2. Create DeviceDriver via DriverFactory.
-        3. Create DeviceTask and start it.
-        4. Update device status.
+        1. Load device from DB (with points preloaded).
+        2. Auto-discover data points from interface (for highway_sdk devices).
+        3. Create DeviceDriver via DriverFactory.
+        4. Create DeviceTask and start it.
         """
         if device_id in self.tasks:
             logger.warning("Device %s already running", device_id)
@@ -99,7 +91,7 @@ class DeviceManager:
             result = await session.execute(
                 select(Device)
                 .where(Device.id == device_id)
-                .options(selectinload(Device.template), selectinload(Device.points))
+                .options(selectinload(Device.points))
             )
             device = result.scalars().first()
             if not device:
@@ -110,11 +102,16 @@ class DeviceManager:
                 logger.warning(f"Device {device_id} is disabled")
                 return
 
-            driver = DriverFactory.create(device, device.template)
+            # Auto-discover data points from interface
+            await self._auto_discover_points(session, device)
+
+            driver = DriverFactory.create(device)
             if not driver:
                 logger.error(f"No driver available for device {device_id}")
                 await self._log_device_event(
-                    session, device_id, "error", "No driver available"
+                    session, device_id, "error",
+                    f"No driver for protocol {device.protocol_type.value}",
+                    level="error",
                 )
                 return
 
@@ -132,9 +129,72 @@ class DeviceManager:
                 session,
                 device_id,
                 "connect",
-                f"Device task started (protocol: {device.template.protocol.value})",
+                f"Device started (protocol: {device.protocol_type.value})",
+                level="info",
             )
             logger.info(f"Started device {device_id}")
+
+    async def _auto_discover_points(self, session: AsyncSession, device: Device):
+        """Auto-discover and create data points from device interface.
+
+        For highway_sdk (VMS) devices, scans get_xxx methods to create points.
+        Only creates points that don't already exist (idempotent).
+        """
+        protocol_type = device.protocol_type.value
+
+        # Only auto-discover for highway_sdk vendor protocols
+        if not protocol_type.startswith("vms_"):
+            return
+
+        try:
+            from highway_sdk.vendors.registry import registry as sdk_registry
+
+            vendor = protocol_type[4:]  # Remove "vms_" prefix
+            meta = sdk_registry.get(vendor)
+
+            device_cls = meta.device_class
+            if isinstance(device_cls, str):
+                import importlib
+
+                module_path, class_name = device_cls.rsplit(".", 1)
+                module = importlib.import_module(module_path)
+                device_cls = getattr(module, class_name)
+
+            # Scan get_xxx methods to discover points
+            discovered = []
+            for name in dir(device_cls):
+                if name.startswith("get_") and not name.startswith("_"):
+                    attr = getattr(device_cls, name)
+                    if callable(attr):
+                        point_name = name[4:]  # strip "get_"
+                        discovered.append(point_name)
+
+            if not discovered:
+                return
+
+            # Get existing point addresses to avoid duplicates
+            existing_addrs = {p.address for p in device.points}
+
+            # Create missing points
+            created = 0
+            for point_name in discovered:
+                if point_name not in existing_addrs:
+                    point = DataPoint(
+                        device_id=device.id,
+                        name=point_name,
+                        address=point_name,
+                        data_type="float",
+                    )
+                    session.add(point)
+                    device.points.append(point)
+                    created += 1
+
+            if created:
+                await session.commit()
+                logger.info(f"Auto-discovered {created} points for device {device.id}")
+
+        except Exception as e:
+            logger.warning(f"Failed to auto-discover points for {device.id}: {e}")
 
     async def stop_device(self, device_id: str):
         """Stop data collection for a device."""
@@ -147,22 +207,13 @@ class DeviceManager:
 
         async with self.session_factory() as session:
             await self._log_device_event(
-                session, device_id, "disconnect", "Device task stopped"
+                session, device_id, "disconnect", "Device stopped", level="info"
             )
 
         logger.info(f"Stopped device {device_id}")
 
     async def write(self, device_id: str, point_address: str, value: Any) -> bool:
-        """Write a value to a device data point.
-
-        Args:
-            device_id: The device ID.
-            point_address: The data point address.
-            value: The value to write.
-
-        Returns:
-            True if write succeeded, False otherwise.
-        """
+        """Write a value to a device data point."""
         if device_id not in self.tasks:
             logger.error(f"Device {device_id} not running")
             return False
@@ -179,33 +230,38 @@ class DeviceManager:
                     "write",
                     f"{point_address}={value}",
                     direction="out",
+                    level="info",
                 )
         else:
             logger.error(f"Failed to write {point_address} to device {device_id}")
+            async with self.session_factory() as session:
+                await self._log_device_event(
+                    session,
+                    device_id,
+                    "error",
+                    f"Write failed: {point_address}={value}",
+                    level="error",
+                )
 
         return success
 
     async def _handle_data(self, device_id: str, tags: dict[str, Any]):
-        """Handle data received from a device.
-
-        Queue data for batch processing instead of immediate DB write.
-
-        Args:
-            device_id: Device ID.
-            tags: Parsed tag data {point_address: value}.
-        """
+        """Handle data received from a device. Queue for batch processing."""
         logger.debug(f"Device {device_id} received data: {tags}")
         await self._data_queue.put((device_id, tags))
 
-    async def _batch_write_loop(self):
-        """Batch write loop - process queued data in batches.
+        # Broadcast to WebSocket clients
+        try:
+            from HighwayView.web.api.ws import ws_manager
 
-        Collects data from multiple devices and writes to DB in a single transaction.
-        This reduces DB load from ~200 writes/sec to ~10 writes/sec for 1000 devices.
-        """
+            await ws_manager.broadcast_data(device_id, tags)
+        except Exception as e:
+            logger.warning(f"Failed to broadcast data for device {device_id}: {e}")
+
+    async def _batch_write_loop(self):
+        """Batch write loop - process queued data in batches."""
         while self.running:
             try:
-                # Collect batch of data
                 batch: dict[str, dict[str, Any]] = {}
                 batch_start = asyncio.get_event_loop().time()
 
@@ -216,7 +272,6 @@ class DeviceManager:
                         device_id, tags = await asyncio.wait_for(
                             self._data_queue.get(), timeout=0.01
                         )
-                        # Merge tags for same device
                         if device_id in batch:
                             batch[device_id].update(tags)
                         else:
@@ -236,64 +291,80 @@ class DeviceManager:
                 await asyncio.sleep(0.1)
 
     async def _write_batch(self, batch: dict[str, dict[str, Any]]):
-        """Write a batch of device data to DB in a single transaction.
+        """Write a batch of device data to DB (upsert logic).
 
-        Args:
-            batch: {device_id: {point_address: value}}
+        Auto-creates DataPoint rows for unknown tags (no silent data loss).
+        For push-mode devices, this ensures all reported tags are stored.
         """
         async with self.session_factory() as session:
-            # Load all data points for devices in batch
             device_ids = list(batch.keys())
             result = await session.execute(
                 select(DataPoint).where(DataPoint.device_id.in_(device_ids))
             )
             points = result.scalars().all()
 
-            # Group points by device_id for fast lookup
-            points_by_device: dict[str, list[DataPoint]] = defaultdict(list)
+            # Group points by (device_id, address) for fast lookup
+            points_map: dict[tuple[str, str], DataPoint] = {}
             for point in points:
-                points_by_device[point.device_id].append(point)
+                points_map[(point.device_id, point.address)] = point
 
-            # Update all points
             updated_count = 0
-            for device_id, tags in batch.items():
-                device_points = points_by_device.get(device_id, [])
-                for point in device_points:
-                    tag_field = point.address
-                    if tag_field in tags:
-                        value = tags[tag_field]
-                        if value is not None:
-                            try:
-                                point.value = float(value)
-                            except (TypeError, ValueError):
-                                point.value = None
-                            point.raw_value = str(value)
-                            point.updated_at = datetime.utcnow()
-                            updated_count += 1
+            created_count = 0
 
-            if updated_count > 0:
+            for device_id, tags in batch.items():
+                for tag_addr, value in tags.items():
+                    if value is None:
+                        continue
+
+                    key = (device_id, tag_addr)
+                    point = points_map.get(key)
+
+                    if point is None:
+                        # Auto-create missing data point (upsert)
+                        point = DataPoint(
+                            device_id=device_id,
+                            name=tag_addr,
+                            address=tag_addr,
+                            data_type="float",
+                        )
+                        session.add(point)
+                        points_map[key] = point
+                        created_count += 1
+
+                    try:
+                        point.value = float(value)
+                    except (TypeError, ValueError):
+                        point.value = None
+                    point.raw_value = str(value)
+                    point.updated_at = datetime.utcnow()
+                    updated_count += 1
+
+            if updated_count or created_count:
                 await session.commit()
                 logger.debug(
-                    f"Batch updated {updated_count} points for {len(batch)} devices"
+                    f"Batch: updated {updated_count}, created {created_count} points "
+                    f"for {len(batch)} devices"
                 )
 
     async def _on_status_change(self, device_id: str, status: DeviceStatus):
-        """Handle device status change.
-
-        Only write to DB if status actually changed (deduplication).
-        """
-        # Check cache first
+        """Handle device status change (with deduplication)."""
         cached_status = self._status_cache.get(device_id)
         if cached_status == status:
-            return  # No change, skip DB write
+            return
 
-        # Update cache
         self._status_cache[device_id] = status
-        logger.info(f"Device {device_id} status changed to {status.value}")
+        level = "info" if status != DeviceStatus.ERROR else "error"
+        logger.log(level.upper(), f"Device {device_id} status -> {status.value}")
 
-        # Write to DB
         async with self.session_factory() as session:
             await self._update_device_status(session, device_id, status)
+
+        try:
+            from HighwayView.web.api.ws import ws_manager
+
+            await ws_manager.broadcast_status(device_id, status.value)
+        except Exception as e:
+            logger.warning(f"Failed to broadcast status for device {device_id}: {e}")
 
     async def _update_device_status(
         self, session: AsyncSession, device_id: str, status: DeviceStatus
@@ -312,12 +383,14 @@ class DeviceManager:
         event_type: str,
         payload: str,
         direction: str = "in",
+        level: str = "info",
     ):
-        """Log a device event to DB."""
+        """Log a device event to DB with severity level."""
         log = DeviceLog(
             device_id=device_id,
             event_type=event_type,
             direction=direction,
+            level=level,
             payload=payload,
         )
         session.add(log)

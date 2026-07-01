@@ -77,7 +77,6 @@ def _register_builtin_drivers() -> None:
         ("vms_sanxi", "sansi"),
         ("vms_nova", "nova"),
         ("vms_xianke", "xianke"),
-        ("vms_jinxiao", "jinxiao"),
     ]
     for protocol_type, vendor in drivers:
         DriverRegistry.register(protocol_type, vendor)
