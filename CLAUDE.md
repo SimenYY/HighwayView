@@ -52,13 +52,15 @@ HighwayView is an IoT platform for highway monitoring devices, supporting multip
 
 ### Environment Variables
 
-| Variable                  | Default     | Description        |
-| ------------------------- | ----------- | ------------------ |
-| `HIGHWAYVIEW_HOST`        | `127.0.0.1` | Server host        |
-| `HIGHWAYVIEW_PORT`        | `8000`      | Server port        |
-| `HIGHWAYVIEW_RELOAD`      | `false`     | Enable auto-reload |
-| `HIGHWAYVIEW_ENVIRONMENT` | `dev`       | Environment mode   |
-| `HIGHWAYVIEW_PLUGIN_DIR`  | `./plugins` | Plugin directory   |
+| Variable                  | Default                  | Description                                        |
+| ------------------------- | ------------------------ | -------------------------------------------------- |
+| `HIGHWAYVIEW_HOST`        | `127.0.0.1`              | Server host                                        |
+| `HIGHWAYVIEW_PORT`        | `8000`                   | Server port                                        |
+| `HIGHWAYVIEW_RELOAD`      | `false`                  | Enable auto-reload                                 |
+| `HIGHWAYVIEW_ENVIRONMENT` | `dev`                    | Environment mode                                   |
+| `HIGHWAYVIEW_DB_FILE`     | `PROJECT_DIR/db.sqlite3` | Database file path                                 |
+| `HIGHWAYVIEW_PLUGIN_DIR`  | `./plugins`              | Plugin directory                                   |
+| `USERS_SECRET`            | `""`                     | fastapi-users JWT secret (prod: set random string) |
 
 ### Key Directories
 
@@ -69,6 +71,7 @@ HighwayView is an IoT platform for highway monitoring devices, supporting multip
 | `HighwayView/plugins/`   | Plugin manager implementation                            |
 | `HighwayView/protocols/` | Legacy protocol adapters (keep for backward compat)      |
 | `plugins/`               | Plugin files uploaded at runtime                         |
+| `scripts/`               | Deployment scripts (pack.bat, install.bat, run.bat)      |
 
 ## Deep Docs
 
