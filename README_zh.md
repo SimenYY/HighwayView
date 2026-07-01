@@ -13,6 +13,7 @@
 安装时勾选 **"Add Python to PATH"**。
 
 验证安装：
+
 ```powershell
 python --version
 ```
@@ -30,6 +31,7 @@ powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
 ```
 
 验证安装：
+
 ```powershell
 uv --version
 ```
@@ -76,6 +78,7 @@ uv run -m HighwayView
 ```
 
 服务启动后，访问：
+
 - **Web 界面**：http://127.0.0.1:8000
 - **API 文档**：http://127.0.0.1:8000/api/docs
 
@@ -94,6 +97,7 @@ uv run uvicorn HighwayView.web.application:get_app --host 127.0.0.1 --port 8000 
 #### Q: 提示 "找不到 Python"
 
 确保 Python 已添加到 PATH，或尝试：
+
 ```powershell
 py -3.11 -m pip install uv
 ```
@@ -101,6 +105,7 @@ py -3.11 -m pip install uv
 #### Q: uv sync 失败
 
 尝试清理缓存后重试：
+
 ```powershell
 uv cache clean
 uv sync --locked
@@ -109,6 +114,7 @@ uv sync --locked
 #### Q: 端口被占用
 
 修改启动端口：
+
 ```powershell
 uv run uvicorn HighwayView.web.application:get_app --host 127.0.0.1 --port 8001 --factory
 ```
@@ -164,8 +170,7 @@ HighwayView
 ├── iot  # 核心 IoT 平台组件。
 │   ├── device_manager.py  # 设备生命周期管理。
 │   ├── task.py  # DeviceTask 每个设备的异步任务。
-│   ├── pipeline_engine.py  # 数据管道处理。
-│   └── rule_engine.py  # 规则引擎。
+│   └── pipeline_engine.py  # 数据管道处理。
 ├── plugins  # 插件管理器实现。
 │   ├── manager.py  # PluginManager 动态加载。
 │   └── __init__.py
@@ -188,16 +193,19 @@ HighwayView
 系统针对大规模设备接入进行了优化，支持 1000+ 设备并发运行：
 
 ### 调度优化
+
 - **事件驱动**：推模式设备使用 `asyncio.Event` 替代轮询，空闲时调度次数接近 0
 - **批量写入**：`_data_queue` + `_batch_write_loop` 合并多设备数据更新，DB 写入从 200次/秒降至 ~10次/秒
 - **状态去重**：`_status_cache` 内存缓存避免重复写库，减少 90%+ 无效写操作
 
 ### 数据库优化
+
 - **SQLite WAL 模式**：通过 `configure_sqlite_for_performance()` 启用，支持并发读写
 - **性能参数**：`synchronous=NORMAL`, `cache_size=100MB`, `mmap_size=256MB`, `busy_timeout=5s`
 - **批量事务**：单次事务更新多设备数据点，减少锁竞争
 
 ### 通信模式
+
 - **拉模式（Pull）**：平台主动调用 `get_xxx()` 获取数据，适用于请求-响应设备
 - **推模式（Push）**：设备主动推送数据，事件驱动处理
 - **混合模式（Mixed）**：双向通信，`_request_lock` + `_listener_paused` 解决 reader 竞争
@@ -227,11 +235,11 @@ class CustomVMSProtocol:
     def on_message_parsed(self, tags):
         """处理设备数据推送"""
         pass
-    
+
     def set_data_callback(self, callback):
         """设置数据回调"""
         pass
-    
+
     def set_{point_address}(self, value):
         """写操作方法"""
         pass
@@ -247,13 +255,13 @@ def teardown():
 
 ### 插件管理 API
 
-| 端点 | 方法 | 功能 |
-|------|------|------|
-| `/api/plugins/` | GET | 列出所有已加载插件 |
-| `/api/plugins/{name}` | GET | 获取插件详情 |
-| `/api/plugins/upload` | POST | 上传插件文件 |
-| `/api/plugins/{name}/reload` | POST | 重载插件 |
-| `/api/plugins/{name}` | DELETE | 删除插件 |
+| 端点                         | 方法   | 功能               |
+| ---------------------------- | ------ | ------------------ |
+| `/api/plugins/`              | GET    | 列出所有已加载插件 |
+| `/api/plugins/{name}`        | GET    | 获取插件详情       |
+| `/api/plugins/upload`        | POST   | 上传插件文件       |
+| `/api/plugins/{name}/reload` | POST   | 重载插件           |
+| `/api/plugins/{name}`        | DELETE | 删除插件           |
 
 ### 上传插件示例
 

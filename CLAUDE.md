@@ -12,7 +12,7 @@ HighwayView is an IoT platform for highway monitoring devices, supporting multip
 - Three communication modes: pull (request-response), push (event-driven), mixed (bidirectional)
 - Batch write queue for 1000+ device scalability (~10 DB writes/sec)
 - SQLite WAL mode for concurrent read/write
-- Rule engine and data pipeline processing
+- Data pipeline (MQTT forwarding only, no eval expressions)
 
 ## Hard Rules
 
@@ -22,11 +22,14 @@ HighwayView is an IoT platform for highway monitoring devices, supporting multip
 - **Async First**: All I/O operations must be async; use async libraries where available
 - **Database Path**: `db_file` must be `PROJECT_DIR / "db.sqlite3"` (never temp directory)
 - **API Path Parameters**: Always use `str` type, never `UUID` type
+- **Device Model**: Device stores `protocol_type` directly (no template layer); creation is 1-step (select interface + ip + port)
+- **Pipeline**: Only `forward_mqtt` action (broker+port+topic_prefix); no eval, no Kafka/webhook
 
 ### Safety
 
-- **Template Deletion**: Must check for associated devices before deleting (return 409 Conflict)
-- **Device Queries**: Always use `selectinload(Device.template)` to avoid async lazy loading errors
+- **Device Queries**: Always use `selectinload(Device.points)` to preload points
+- **Data Points**: Auto-discovered from device interface on start; `_write_batch` uses upsert (auto-creates unknown tags, never silently drop data)
+- **Logs**: `DeviceLog` has `level` field (info/warning/error); API supports `device_id`+`level`+`start_time`+`end_time` filtering
 - **No Bare SQL**: Use SQLAlchemy ORM, never raw SQL strings
 
 ### Operations
@@ -39,13 +42,13 @@ HighwayView is an IoT platform for highway monitoring devices, supporting multip
 
 ### API Routes
 
-| Route Prefix       | Module                | Description                               |
-| ------------------ | --------------------- | ----------------------------------------- |
-| `/api/iot/`        | `web/api/iot/`        | Device management, templates, data points |
-| `/api/plugins/`    | `web/api/plugins/`    | Plugin upload, list, reload, delete       |
-| `/api/echo/`       | `web/api/echo/`       | Echo test endpoints                       |
-| `/api/dummy/`      | `web/api/dummy/`      | Dummy CRUD endpoints                      |
-| `/api/monitoring/` | `web/api/monitoring/` | Health checks, metrics                    |
+| Route Prefix       | Module                | Description                                       |
+| ------------------ | --------------------- | ------------------------------------------------- |
+| `/api/iot/`        | `web/api/iot/`        | Devices, data points, pipelines, logs, interfaces |
+| `/api/plugins/`    | `web/api/plugins/`    | Plugin upload, list, reload, delete               |
+| `/api/echo/`       | `web/api/echo/`       | Echo test endpoints                               |
+| `/api/dummy/`      | `web/api/dummy/`      | Dummy CRUD endpoints                              |
+| `/api/monitoring/` | `web/api/monitoring/` | Health checks, metrics                            |
 
 ### Environment Variables
 
@@ -71,7 +74,6 @@ HighwayView is an IoT platform for highway monitoring devices, supporting multip
 
 - [README_zh.md](README_zh.md) — Full setup guide (Chinese)
 - [README.md](README.md) — Full setup guide (English)
-- [.trae/rules/项目规范.md](.trae/rules/项目规范.md) — Project conventions
 
 ## Gotchas
 
@@ -80,3 +82,4 @@ HighwayView is an IoT platform for highway monitoring devices, supporting multip
 - `psutil` required for taskiq OpenTelemetry middleware
 - Redis version conflicts between highway-sdk and platform
 - Complex TCP frame structures cannot be reliably configured through UI
+- `HIGHWAYVIEW_RELOAD=True` triggers WatchFiles reload on any file change; on Windows can crash (STATUS_DLL_NOT_FOUND); set to `false` for stable operation
