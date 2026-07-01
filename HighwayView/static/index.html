@@ -24,10 +24,6 @@
     </div>
 
     <div class="nav-section">设备</div>
-    <div class="nav-item" data-page="templates">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
-      设备模板
-    </div>
     <div class="nav-item" data-page="devices">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
       设备管理
@@ -41,10 +37,6 @@
     <div class="nav-item" data-page="pipelines">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
       数据管道
-    </div>
-    <div class="nav-item" data-page="rules">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-      规则引擎
     </div>
 
     <div class="nav-section">扩展</div>
@@ -91,10 +83,6 @@
           <div class="stat-label">数据管道</div>
           <div class="stat-value" id="stat-pipelines">0</div>
         </div>
-        <div class="stat-card">
-          <div class="stat-label">规则数量</div>
-          <div class="stat-value" id="stat-rules">0</div>
-        </div>
       </div>
       <div class="grid-2">
         <div class="card">
@@ -105,17 +93,6 @@
           <div class="card-header"><h3>最近管道日志</h3></div>
           <div class="card-body table-wrap" id="dashboard-pipeline-logs"></div>
         </div>
-      </div>
-    </div>
-
-    <!-- Templates -->
-    <div class="page" id="page-templates">
-      <div class="card">
-        <div class="card-header">
-          <h3>设备模板</h3>
-          <button class="btn btn-primary btn-sm" onclick="showCreateTemplate()">+ 新建模板</button>
-        </div>
-        <div class="card-body table-wrap" id="templates-table"></div>
       </div>
     </div>
 
@@ -130,7 +107,50 @@
       </div>
     </div>
 
-    <!-- Data Points -->
+    <!-- Device Detail -->
+    <div class="page" id="page-device-detail">
+      <div class="card">
+        <div class="card-header">
+          <div style="display:flex;align-items:center;gap:12px">
+            <button class="btn btn-sm" onclick="backToDeviceList()">← 返回</button>
+            <h3 id="device-detail-name">设备详情</h3>
+            <span id="device-detail-status" class="badge">离线</span>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="device-info-grid">
+            <div class="device-info-item">
+              <label>接口</label>
+              <span id="device-detail-protocol" class="mono">-</span>
+            </div>
+            <div class="device-info-item">
+              <label>轮询间隔</label>
+              <span id="device-detail-poll-interval" class="mono">-</span>
+            </div>
+            <div class="device-info-item">
+              <label>最后在线</label>
+              <span id="device-detail-last-seen" class="mono">-</span>
+            </div>
+          </div>
+          <div class="device-info-item" style="margin-top:16px">
+            <label>配置</label>
+            <pre id="device-detail-config" class="mono" style="background:var(--bg-2);padding:12px;border-radius:var(--radius);font-size:12px;overflow-x:auto">-</pre>
+          </div>
+        </div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <div class="card-header">
+          <h3>数据点</h3>
+          <div style="display:flex;gap:8px;align-items:center">
+            <span class="mono" style="font-size:11px;color:var(--text-2)">实时更新</span>
+            <span class="status-dot online" style="animation:pulse 2s infinite"></span>
+          </div>
+        </div>
+        <div class="card-body table-wrap" id="device-data-points-table"></div>
+      </div>
+    </div>
+
+    <!-- Data Points (read-only, auto-discovered) -->
     <div class="page" id="page-points">
       <div class="card">
         <div class="card-header">
@@ -139,7 +159,6 @@
             <select class="form-select" id="points-device-filter" style="width:200px" onchange="loadPoints()">
               <option value="">所有设备</option>
             </select>
-            <button class="btn btn-primary btn-sm" onclick="showCreatePoint()">+ 新建点位</button>
           </div>
         </div>
         <div class="card-body table-wrap" id="points-table"></div>
@@ -154,17 +173,6 @@
           <button class="btn btn-primary btn-sm" onclick="showCreatePipeline()">+ 新建管道</button>
         </div>
         <div class="card-body table-wrap" id="pipelines-table"></div>
-      </div>
-    </div>
-
-    <!-- Rules -->
-    <div class="page" id="page-rules">
-      <div class="card">
-        <div class="card-header">
-          <h3>规则引擎</h3>
-          <button class="btn btn-primary btn-sm" onclick="showCreateRule()">+ 新建规则</button>
-        </div>
-        <div class="card-body table-wrap" id="rules-table"></div>
       </div>
     </div>
 
@@ -214,11 +222,26 @@
       </div>
     </div>
 
-    <!-- Logs -->
+    <!-- Logs with filters -->
     <div class="page" id="page-logs">
       <div style="display:flex;gap:8px;margin-bottom:16px">
         <button class="btn btn-sm active" id="log-tab-device" onclick="switchLogTab('device')">设备日志</button>
         <button class="btn btn-sm" id="log-tab-pipeline" onclick="switchLogTab('pipeline')">管道日志</button>
+      </div>
+      <div id="log-filter-bar" style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;align-items:center">
+        <select class="form-select" id="log-device-filter" style="width:200px">
+          <option value="">所有设备</option>
+        </select>
+        <select class="form-select" id="log-level-filter" style="width:120px">
+          <option value="">所有等级</option>
+          <option value="info">Info</option>
+          <option value="warning">Warning</option>
+          <option value="error">Error</option>
+        </select>
+        <input type="datetime-local" id="log-start-time" class="form-input" style="width:200px" title="开始时间">
+        <span style="color:var(--text-2)">至</span>
+        <input type="datetime-local" id="log-end-time" class="form-input" style="width:200px" title="结束时间">
+        <button class="btn btn-primary btn-sm" onclick="loadLogs()">查询</button>
       </div>
       <div class="card">
         <div class="card-body table-wrap" id="logs-table"></div>
@@ -243,16 +266,14 @@
 <div class="toast-container" id="toasts"></div>
 
 <!-- JS modules (order matters: utils first, then feature modules, then init) -->
-<script src="/assets/js/utils.js"></script>
-<script src="/assets/js/dashboard.js"></script>
-<script src="/assets/js/templates.js"></script>
-<script src="/assets/js/devices.js"></script>
-<script src="/assets/js/points.js"></script>
-<script src="/assets/js/pipelines.js"></script>
-<script src="/assets/js/rules.js"></script>
-<script src="/assets/js/plugins.js"></script>
-<script src="/assets/js/logs.js"></script>
-<script src="/assets/js/navigation.js"></script>
-<script src="/assets/js/app.js"></script>
+<script src="/assets/js/utils.js?v=7"></script>
+<script src="/assets/js/dashboard.js?v=7"></script>
+<script src="/assets/js/devices.js?v=7"></script>
+<script src="/assets/js/points.js?v=7"></script>
+<script src="/assets/js/pipelines.js?v=7"></script>
+<script src="/assets/js/plugins.js?v=7"></script>
+<script src="/assets/js/logs.js?v=7"></script>
+<script src="/assets/js/navigation.js?v=7"></script>
+<script src="/assets/js/app.js?v=7"></script>
 </body>
 </html>
