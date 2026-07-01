@@ -7,7 +7,6 @@ HighwayView is an IoT platform for highway monitoring devices, supporting multip
 **Key Features:**
 
 - Unified DeviceDriver interface for all protocols
-- Plugin system for hot-pluggable device drivers
 - Per-device asyncio.Task management with auto-reconnection
 - Three communication modes: pull (request-response), push (event-driven), mixed (bidirectional)
 - Batch write queue for 1000+ device scalability (~10 DB writes/sec)
@@ -45,7 +44,6 @@ HighwayView is an IoT platform for highway monitoring devices, supporting multip
 | Route Prefix       | Module                | Description                                       |
 | ------------------ | --------------------- | ------------------------------------------------- |
 | `/api/iot/`        | `web/api/iot/`        | Devices, data points, pipelines, logs, interfaces |
-| `/api/plugins/`    | `web/api/plugins/`    | Plugin upload, list, reload, delete               |
 | `/api/echo/`       | `web/api/echo/`       | Echo test endpoints                               |
 | `/api/dummy/`      | `web/api/dummy/`      | Dummy CRUD endpoints                              |
 | `/api/monitoring/` | `web/api/monitoring/` | Health checks, metrics                            |
@@ -59,7 +57,6 @@ HighwayView is an IoT platform for highway monitoring devices, supporting multip
 | `HIGHWAYVIEW_RELOAD`      | `false`                  | Enable auto-reload                                 |
 | `HIGHWAYVIEW_ENVIRONMENT` | `dev`                    | Environment mode                                   |
 | `HIGHWAYVIEW_DB_FILE`     | `PROJECT_DIR/db.sqlite3` | Database file path                                 |
-| `HIGHWAYVIEW_PLUGIN_DIR`  | `./plugins`              | Plugin directory                                   |
 | `USERS_SECRET`            | `""`                     | fastapi-users JWT secret (prod: set random string) |
 
 ### Key Directories
@@ -68,9 +65,7 @@ HighwayView is an IoT platform for highway monitoring devices, supporting multip
 | ------------------------ | -------------------------------------------------------- |
 | `HighwayView/drivers/`   | Device drivers implementing DeviceDriver interface       |
 | `HighwayView/iot/`       | Core IoT components (DeviceManager, DeviceTask, engines) |
-| `HighwayView/plugins/`   | Plugin manager implementation                            |
 | `HighwayView/protocols/` | Legacy protocol adapters (keep for backward compat)      |
-| `plugins/`               | Plugin files uploaded at runtime                         |
 | `scripts/`               | Deployment scripts (pack.bat, install.bat, run.bat)      |
 
 ## Deep Docs
@@ -86,3 +81,9 @@ HighwayView is an IoT platform for highway monitoring devices, supporting multip
 - Redis version conflicts between highway-sdk and platform
 - Complex TCP frame structures cannot be reliably configured through UI
 - `HIGHWAYVIEW_RELOAD=True` triggers WatchFiles reload on any file change; on Windows can crash (STATUS_DLL_NOT_FOUND); set to `false` for stable operation
+
+## Versioning
+
+- Single source of truth: `version` field in `pyproject.toml`
+- Runtime version: `from HighwayView import __version__` (reads from package metadata, falls back to `"dev"`)
+- Release flow: bump version in `pyproject.toml` → `git tag vX.Y.Z` → `git push origin vX.Y.Z` → `.\scripts\pack.bat`

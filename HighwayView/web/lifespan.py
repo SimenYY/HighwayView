@@ -163,10 +163,6 @@ async def lifespan_setup(
     await app.state.device_manager.start()
     await app.state.pipeline_engine.start()
 
-    from HighwayView.plugins import plugin_manager
-
-    await plugin_manager.load_plugins()
-
     from HighwayView.db.models.iot import Device
     from sqlalchemy import select
 

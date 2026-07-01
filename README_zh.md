@@ -296,9 +296,6 @@ HighwayView
 │   ├── device_manager.py  # 设备生命周期管理。
 │   ├── task.py  # DeviceTask 每个设备的异步任务。
 │   └── pipeline_engine.py  # 数据管道处理。
-├── plugins  # 插件管理器实现。
-│   ├── manager.py  # PluginManager 动态加载。
-│   └── __init__.py
 ├── __main__.py  # 启动脚本。启动 uvicorn。
 ├── services  # 各种外部服务的包，如 rabbit、redis 等。
 ├── settings.py  # 项目的主要配置设置。
@@ -307,7 +304,6 @@ HighwayView
 └── web  # 包包含 Web 服务器。处理器、启动配置。
     ├── api  # 包含所有处理器的包。
     │   ├── iot  # IoT 设备管理 API。
-    │   ├── plugins  # 插件管理 API。
     │   └── router.py  # 主路由。
     ├── application.py  # FastAPI 应用配置。
     └── lifespan.py  # 包含启动和关闭时要执行的操作。
@@ -334,66 +330,6 @@ HighwayView
 - **拉模式（Pull）**：平台主动调用 `get_xxx()` 获取数据，适用于请求-响应设备
 - **推模式（Push）**：设备主动推送数据，事件驱动处理
 - **混合模式（Mixed）**：双向通信，`_request_lock` + `_listener_paused` 解决 reader 竞争
-
-## 插件系统
-
-HighwayView 支持热插拔插件系统，允许在不重启服务的情况下添加新的设备驱动。
-
-### 插件规范
-
-插件文件（`.py` 或 `.zip`）必须包含：
-
-```python
-PLUGIN_METADATA = {
-    "name": "vms_custom_driver",
-    "version": "1.0.0",
-    "protocol_type": "vms_custom",
-    "driver_class": "CustomVMSProtocol",
-    "module_name": "custom_protocol",
-    "author": "Vendor Name",
-    "description": "Custom VMS device driver",
-    "requires_highway_sdk": True,
-    "dependencies": [],
-}
-
-class CustomVMSProtocol:
-    def on_message_parsed(self, tags):
-        """处理设备数据推送"""
-        pass
-
-    def set_data_callback(self, callback):
-        """设置数据回调"""
-        pass
-
-    def set_{point_address}(self, value):
-        """写操作方法"""
-        pass
-
-def setup():
-    """插件加载时执行"""
-    pass
-
-def teardown():
-    """插件卸载时执行"""
-    pass
-```
-
-### 插件管理 API
-
-| 端点                         | 方法   | 功能               |
-| ---------------------------- | ------ | ------------------ |
-| `/api/plugins/`              | GET    | 列出所有已加载插件 |
-| `/api/plugins/{name}`        | GET    | 获取插件详情       |
-| `/api/plugins/upload`        | POST   | 上传插件文件       |
-| `/api/plugins/{name}/reload` | POST   | 重载插件           |
-| `/api/plugins/{name}`        | DELETE | 删除插件           |
-
-### 上传插件示例
-
-```bash
-curl -X POST http://localhost:8000/api/plugins/upload \
-  -F "file=@custom_driver.py"
-```
 
 ## 配置
 

@@ -76,8 +76,6 @@ class Settings(BaseSettings):
     kafka_bootstrap_servers: List[str] = ["localhost:9092"]
     nats_hosts: list[str] = ["nats://localhost:4222"]
 
-    plugin_dir: Path = PROJECT_DIR / "plugins"
-
     @property
     def db_url(self) -> str:
         """
