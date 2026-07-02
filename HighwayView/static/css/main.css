@@ -374,9 +374,83 @@ body::before {
   box-shadow: 0 0 16px var(--danger-dim);
 }
 
-.btn-sm { 
-  padding: 5px 12px; 
-  font-size: 11px; 
+.btn-sm {
+  padding: 5px 12px;
+  font-size: 11px;
+}
+
+/* 网络状态单元格 */
+.network-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-ping {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  padding: 3px 10px;
+  font-size: 9px;
+  font-family: var(--mono);
+  font-weight: 600;
+  border-radius: 3px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+.btn-ping:hover {
+  border-color: var(--cyan);
+  color: var(--cyan);
+  background: var(--cyan-dim);
+  box-shadow: 0 0 8px var(--cyan-dim);
+}
+
+/* 操作按钮容器 */
+.action-cell {
+  display: flex;
+  gap: 8px;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.action-cell .btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* 启动按钮 - 绿色 */
+.btn-start {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.btn-start:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--bg-void);
+  box-shadow: 0 0 12px var(--accent-glow);
+}
+
+/* 停止按钮 - 橙色 */
+.btn-stop {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.btn-stop:hover:not(:disabled) {
+  background: var(--warn);
+  color: var(--bg-void);
+  box-shadow: 0 0 12px rgba(255, 170, 0, 0.4);
+}
+
+/* 禁用状态 */
+.btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+  pointer-events: none;
 }
 
 /* ════════════════════════════════════════════════════════════════════════════
@@ -432,134 +506,450 @@ body::before {
 }
 
 /* ════════════════════════════════════════════════════════════════════════════
-   表格
+   设备统计卡片 - 全局态势感知
    ════════════════════════════════════════════════════════════════════════════ */
-.table-wrap { 
-  overflow-x: auto; 
+.device-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  margin-bottom: 24px;
 }
 
-table { 
-  width: 100%; 
-  border-collapse: collapse; 
+.device-stat-card {
+  background: var(--bg-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  position: relative;
+  overflow: hidden;
+  transition: all 0.3s ease;
 }
 
-th {
+.device-stat-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--border-hi), transparent);
+  opacity: 0.5;
+}
+
+.device-stat-card:hover {
+  border-color: var(--accent);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4), 0 0 20px var(--accent-dim);
+}
+
+.device-stat-card::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 3px;
+  height: 100%;
+  background: var(--border-hi);
+  transition: all 0.3s ease;
+}
+
+.device-stat-card:hover::after {
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent-glow);
+}
+
+/* 统计卡片颜色变体 */
+.device-stat-card.stat-running::after { background: var(--accent); }
+.device-stat-card.stat-running .device-stat-icon { color: var(--accent); }
+.device-stat-card.stat-running:hover { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4), 0 0 20px var(--accent-dim); }
+
+.device-stat-card.stat-online::after { background: var(--cyan); }
+.device-stat-card.stat-online .device-stat-icon { color: var(--cyan); }
+.device-stat-card.stat-online:hover { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4), 0 0 20px var(--cyan-dim); }
+
+.device-stat-card.stat-alert::after { background: var(--danger); }
+.device-stat-card.stat-alert .device-stat-icon { color: var(--danger); }
+.device-stat-card.stat-alert:hover { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4), 0 0 20px var(--danger-dim); }
+
+.device-stat-icon {
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+
+.device-stat-icon svg {
+  width: 28px;
+  height: 28px;
+}
+
+.device-stat-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.device-stat-value {
+  font-family: var(--mono);
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--text-0);
+  line-height: 1;
+  margin-bottom: 4px;
+}
+
+.device-stat-label {
   font-family: var(--display);
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 600;
   letter-spacing: 1.5px;
   text-transform: uppercase;
   color: var(--text-2);
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   复选框 - 工业风格
+   ════════════════════════════════════════════════════════════════════════════ */
+.device-checkbox {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--border-hi);
+  border-radius: 2px;
+  background: var(--bg-2);
+  cursor: pointer;
+  position: relative;
+  transition: all 0.2s ease;
+  vertical-align: middle;
+}
+
+.device-checkbox:hover {
+  border-color: var(--accent);
+  box-shadow: 0 0 6px var(--accent-dim);
+}
+
+.device-checkbox:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.device-checkbox:checked::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 1px;
+  width: 5px;
+  height: 9px;
+  border: solid var(--bg-void);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   批量操作栏
+   ════════════════════════════════════════════════════════════════════════════ */
+.bulk-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  background: var(--bg-2);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  animation: slideIn 0.3s ease;
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.bulk-count {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   表格 - 工业控制台风格
+   ════════════════════════════════════════════════════════════════════════════ */
+.table-wrap {
+  overflow-x: auto;
+  position: relative;
+}
+
+/* 表格容器装饰边框 */
+.table-wrap::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--accent-dim), transparent);
+  pointer-events: none;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: auto;
+}
+
+th {
+  font-family: var(--display);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--text-2);
   text-align: left;
-  padding: 12px 16px;
+  padding: 12px 14px;
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
-  background: var(--bg-2);
+  background: linear-gradient(180deg, var(--bg-2) 0%, var(--bg-1) 100%);
+  vertical-align: middle;
+  position: relative;
+}
+
+/* 表头底部装饰线 */
+th::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  opacity: 0.3;
 }
 
 td {
-  padding: 12px 16px;
+  padding: 10px 14px;
   border-bottom: 1px solid var(--border-dim);
   font-size: 13px;
   color: var(--text-1);
   vertical-align: middle;
+  transition: all 0.2s ease;
 }
 
-tr:hover td { 
+/* 表格行悬停效果 - 发光边框 */
+tr {
+  position: relative;
+  transition: all 0.2s ease;
+  animation: rowFadeIn 0.4s ease-out both;
+}
+
+tr:hover td {
   background: var(--bg-2);
   color: var(--text-0);
+  border-bottom-color: var(--accent-dim);
 }
 
-td .mono { 
-  font-family: var(--mono); 
-  font-size: 12px; 
+/* 行左侧状态指示条 */
+tr::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 2px;
+  height: 100%;
+  background: transparent;
+  transition: all 0.2s ease;
+  z-index: 1;
+}
+
+tr:hover::before {
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent-glow);
+}
+
+/* 运行中设备的行 - 左侧绿色光条 */
+tr.row-active::before {
+  background: var(--accent);
+  box-shadow: 0 0 6px var(--accent-glow);
+  animation: pulse-bar 2s ease-in-out infinite;
+}
+
+@keyframes pulse-bar {
+  0%, 100% {
+    opacity: 1;
+    box-shadow: 0 0 6px var(--accent-glow);
+  }
+  50% {
+    opacity: 0.5;
+    box-shadow: 0 0 3px var(--accent-glow);
+  }
+}
+
+/* 行入场动画 */
+@keyframes rowFadeIn {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+td .mono {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+/* 设备名称特殊样式 */
+td .device-name {
+  font-family: var(--mono);
+  font-weight: 500;
+  color: var(--text-0);
+  position: relative;
+  padding-left: 12px;
+}
+
+td .device-name::before {
+  content: '▸';
+  position: absolute;
+  left: 0;
+  color: var(--accent);
+  font-size: 10px;
 }
 
 /* ════════════════════════════════════════════════════════════════════════════
-   状态徽章
+   状态徽章 - 工业指示灯风格
    ════════════════════════════════════════════════════════════════════════════ */
 .badge {
   font-family: var(--mono);
   font-size: 10px;
   font-weight: 600;
-  letter-spacing: 0.5px;
-  padding: 4px 10px;
-  border-radius: 2px;
+  letter-spacing: 0.8px;
+  padding: 5px 12px;
+  border-radius: 3px;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   text-transform: uppercase;
   border: 1px solid;
+  position: relative;
+  transition: all 0.2s ease;
 }
 
 .badge::before {
   content: '';
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
+  flex-shrink: 0;
 }
 
-.badge-online { 
-  background: var(--accent-dim); 
-  color: var(--accent); 
+/* 在线状态 - 脉冲绿光 */
+.badge-online {
+  background: var(--accent-dim);
+  color: var(--accent);
   border-color: var(--accent);
+  box-shadow: 0 0 8px var(--accent-dim), inset 0 0 8px var(--accent-dim);
 }
-.badge-online::before { 
-  background: var(--accent); 
-  box-shadow: 0 0 6px var(--accent);
-  animation: pulse-dot 2s ease-in-out infinite;
-}
-
-@keyframes pulse-dot {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.4; }
+.badge-online::before {
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent), 0 0 12px var(--accent-glow);
+  animation: pulse-glow 2s ease-in-out infinite;
 }
 
-.badge-offline { 
-  background: var(--bg-2); 
-  color: var(--text-2); 
+@keyframes pulse-glow {
+  0%, 100% {
+    opacity: 1;
+    box-shadow: 0 0 8px var(--accent), 0 0 12px var(--accent-glow);
+  }
+  50% {
+    opacity: 0.6;
+    box-shadow: 0 0 4px var(--accent), 0 0 6px var(--accent-glow);
+  }
+}
+
+/* 离线状态 - 暗淡灰光 */
+.badge-offline {
+  background: var(--bg-2);
+  color: var(--text-2);
   border-color: var(--border);
 }
-.badge-offline::before { 
-  background: var(--text-3); 
+.badge-offline::before {
+  background: var(--text-3);
+  box-shadow: 0 0 4px var(--text-3);
 }
 
-.badge-error { 
-  background: var(--danger-dim); 
-  color: var(--danger); 
+/* 错误状态 - 闪烁红光 */
+.badge-error {
+  background: var(--danger-dim);
+  color: var(--danger);
+  border-color: var(--danger);
+  box-shadow: 0 0 8px var(--danger-dim), inset 0 0 8px var(--danger-dim);
+}
+.badge-error::before {
+  background: var(--danger);
+  box-shadow: 0 0 8px var(--danger), 0 0 12px rgba(255, 51, 102, 0.4);
+  animation: pulse-danger 1.5s ease-in-out infinite;
+}
+
+@keyframes pulse-danger {
+  0%, 100% {
+    opacity: 1;
+    box-shadow: 0 0 8px var(--danger), 0 0 12px rgba(255, 51, 102, 0.4);
+  }
+  50% {
+    opacity: 0.5;
+    box-shadow: 0 0 4px var(--danger), 0 0 6px rgba(255, 51, 102, 0.2);
+  }
+}
+
+/* 成功状态 - 稳定绿光 */
+.badge-success {
+  background: var(--accent-dim);
+  color: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 0 8px var(--accent-dim), inset 0 0 8px var(--accent-dim);
+}
+.badge-success::before {
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent), 0 0 12px var(--accent-glow);
+}
+
+/* 失败状态 */
+.badge-failed {
+  background: var(--danger-dim);
+  color: var(--danger);
   border-color: var(--danger);
 }
-.badge-error::before { 
-  background: var(--danger); 
+.badge-failed::before {
+  background: var(--danger);
   box-shadow: 0 0 6px var(--danger);
 }
 
-.badge-success { 
-  background: var(--accent-dim); 
-  color: var(--accent); 
-  border-color: var(--accent);
-}
-.badge-success::before { 
-  background: var(--accent); 
-  box-shadow: 0 0 6px var(--accent);
-}
-
-.badge-failed { 
-  background: var(--danger-dim); 
-  color: var(--danger); 
-  border-color: var(--danger);
-}
-.badge-failed::before { 
-  background: var(--danger); 
-}
-
+/* 驱动类型徽章 - 青蓝色 */
 .badge-protocol {
   background: var(--cyan-dim);
   color: var(--cyan);
   border-color: var(--cyan);
+  box-shadow: 0 0 8px var(--cyan-dim), inset 0 0 8px var(--cyan-dim);
+  font-weight: 700;
+  letter-spacing: 1px;
 }
-.badge-protocol::before { 
-  display: none; 
+.badge-protocol::before {
+  display: none;
 }
 
 /* ════════════════════════════════════════════════════════════════════════════
@@ -828,6 +1218,66 @@ td .mono {
   border: 1px dashed var(--border);
   border-radius: var(--radius);
   background: var(--bg-0);
+}
+
+/* 增强空状态 */
+.empty-state {
+  text-align: center;
+  padding: 80px 20px;
+  background: linear-gradient(180deg, var(--bg-0) 0%, var(--bg-1) 100%);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  position: relative;
+  overflow: hidden;
+}
+
+.empty-state::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 60%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--accent-dim), transparent);
+}
+
+.empty-icon {
+  width: 80px;
+  height: 80px;
+  margin: 0 auto 24px;
+  color: var(--text-3);
+  opacity: 0.5;
+  animation: float 3s ease-in-out infinite;
+}
+
+.empty-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+@keyframes float {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+.empty-title {
+  font-family: var(--display);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text-1);
+  margin-bottom: 12px;
+  letter-spacing: 1px;
+}
+
+.empty-desc {
+  font-size: 13px;
+  color: var(--text-2);
+  line-height: 1.6;
 }
 
 /* ════════════════════════════════════════════════════════════════════════════

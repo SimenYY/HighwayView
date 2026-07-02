@@ -217,22 +217,27 @@ async def test_redis_pool() -> AsyncGenerator[ConnectionPool, None]:
 @pytest.fixture
 def fastapi_app(
     dbsession: AsyncSession,
-    test_redis_pool: ConnectionPool,
-    test_rmq_pool: Pool[Channel],
-    test_kafka_producer: AIOKafkaProducer,
-    test_nats: Client,
 ) -> FastAPI:
     """
     Fixture for creating FastAPI app.
 
     :return: fastapi app with mocked dependencies.
     """
+    from HighwayView.iot.device_manager import DeviceManager
+
     application = get_app()
     application.dependency_overrides[get_db_session] = lambda: dbsession
-    application.dependency_overrides[get_redis_pool] = lambda: test_redis_pool
-    application.dependency_overrides[get_rmq_channel_pool] = lambda: test_rmq_pool
-    application.dependency_overrides[get_kafka_producer] = lambda: test_kafka_producer
-    application.dependency_overrides[get_nats] = lambda: test_nats
+
+    # Mock DeviceManager
+    mock_manager = Mock(spec=DeviceManager)
+    mock_manager.tasks = {}
+    mock_manager.start_device = Mock(return_value=asyncio.sleep(0))
+    mock_manager.stop_device = Mock(return_value=asyncio.sleep(0))
+    mock_manager.get_status = Mock(return_value={"status": "stopped"})
+    mock_manager.is_running = Mock(return_value=False)
+    application.state.device_manager = mock_manager
+
+    # 中间件可选 - 不强制依赖 Redis/RabbitMQ/Kafka/NATS
     return application  # noqa: RET504
 
 

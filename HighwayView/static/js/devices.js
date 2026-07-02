@@ -1,8 +1,9 @@
-/* 设备管理模块 - 选接口+ip+port直接创建，无模板中间层 */
+/* 设备管理模块 - 选驱动+ip+port直接创建，无模板中间层 */
 
 let detailWs = null;
 let currentDeviceId = null;
 let _interfaces = [];
+let _selectedDevices = new Set();
 
 async function loadInterfaces() {
   _interfaces = await api('/interfaces');
@@ -12,59 +13,191 @@ function getIface(id) {
   return _interfaces.find(i => i.id === id);
 }
 
+// 格式化驱动名称：设备类型_品牌
+function formatDriverName(iface) {
+  if (!iface) return '未知驱动';
+  const deviceType = iface.device_type ? iface.device_type.toUpperCase() : '';
+  const name = iface.name || '';
+
+  // 如果名称已经包含设备类型，直接返回
+  if (name.includes(deviceType)) {
+    return name;
+  }
+
+  // 组合：设备类型_品牌名称
+  return deviceType ? `${deviceType}_${name}` : name;
+}
+
 async function loadDevices() {
   if (!_interfaces.length) await loadInterfaces();
   const data = await api('/devices');
+
+  // 更新统计卡片
+  const total = data.length;
+  const running = data.filter(d => d.driver_running).length;
+  const online = data.filter(d => d.reachable).length;
+  const alert = data.filter(d => d.driver_running && !d.reachable).length;
+
+  document.getElementById('stat-total').textContent = total;
+  document.getElementById('stat-running').textContent = running;
+  document.getElementById('stat-online').textContent = online;
+  document.getElementById('stat-alert').textContent = alert;
+
   const el = document.getElementById('devices-table');
-  if (!data.length) { el.innerHTML = '<div class="empty">暂无设备，点击「新建设备」接入</div>'; return; }
+  if (!data.length) {
+    el.innerHTML = '<div class="empty-state"><div class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></div><div class="empty-title">暂无设备</div><div class="empty-desc">点击「新建设备」开始接入你的第一个设备</div></div>';
+    updateBulkActions();
+    return;
+  }
+
+  // 表格字段：复选框、设备名称、设备驱动、驱动状态、网络状态、轮询间隔、操作
   el.innerHTML = `<table><thead><tr>
-    <th>名称</th><th>驱动</th><th>驱动状态</th><th>网络状态</th><th>轮询</th><th>启用</th><th>最后在线</th><th>操作</th>
-  </tr></thead><tbody>${data.map(d => {
+    <th style="width:40px"><input type="checkbox" class="device-checkbox" onchange="toggleAllDevices(this)" /></th>
+    <th>设备名称</th>
+    <th>设备驱动</th>
+    <th>驱动状态</th>
+    <th>网络状态</th>
+    <th>轮询间隔</th>
+    <th>操作</th>
+  </tr></thead><tbody>${data.map((d, i) => {
     const iface = getIface(d.protocol_type);
-    const ifaceName = iface ? esc(iface.name) : d.protocol_type.toUpperCase();
+    const driverName = formatDriverName(iface);
     const driverStatus = d.driver_running ? '运行中' : '已停止';
     const driverBadge = d.driver_running ? 'badge-success' : 'badge-offline';
     const networkStatus = d.reachable ? '在线' : '离线';
     const networkBadge = d.reachable ? 'badge-online' : 'badge-offline';
-    return `<tr>
-    <td><span class="mono">${esc(d.name)}</span></td>
-    <td><span class="badge badge-protocol">${ifaceName}</span></td>
+    const rowClass = d.driver_running ? 'row-active' : '';
+    const isChecked = _selectedDevices.has(d.id) ? 'checked' : '';
+    return `<tr class="${rowClass}" style="animation-delay: ${i * 0.05}s">
+    <td><input type="checkbox" class="device-checkbox" value="${d.id}" ${isChecked} onchange="toggleDeviceSelection('${d.id}', this)" /></td>
+    <td><span class="device-name">${esc(d.name)}</span></td>
+    <td><span class="badge badge-protocol">${esc(driverName)}</span></td>
     <td><span class="badge ${driverBadge}">${driverStatus}</span></td>
     <td><span class="badge ${networkBadge}">${networkStatus}</span></td>
     <td class="mono">${d.poll_interval}秒</td>
-    <td>${d.enabled ? '<span class="badge badge-success">已启用</span>' : '<span class="badge badge-offline">已禁用</span>'}</td>
-    <td class="mono" style="font-size:11px;color:var(--text-2)">${d.last_seen ? fmtDate(d.last_seen) : '-'}</td>
-    <td style="display:flex;gap:4px;flex-wrap:wrap">
-      <button class="btn btn-sm" onclick="showDeviceDetail('${d.id}')">详情</button>
-      <button class="btn btn-sm" onclick="startDevice('${d.id}')" ${d.driver_running ? 'disabled' : ''}>启动</button>
-      <button class="btn btn-sm" onclick="stopDevice('${d.id}')" ${!d.driver_running ? 'disabled' : ''}>停止</button>
-      <button class="btn btn-sm" onclick="pingDevice('${d.id}')">检测</button>
-      <button class="btn btn-sm" onclick="showEditDevice('${d.id}')" ${d.driver_running ? 'disabled' : ''}>编辑</button>
+    <td><div class="action-cell">
+      <button class="btn btn-sm" onclick="showEditDevice('${d.id}')">编辑</button>
       <button class="btn btn-sm" onclick="copyDevice('${d.id}')">复制</button>
-      <button class="btn btn-danger btn-sm" onclick="deleteDevice('${d.id}')" ${d.driver_running ? 'disabled' : ''}>删除</button>
-    </td>
+      <button class="btn btn-sm" onclick="pingDevice('${d.id}')">Ping</button>
+    </div></td>
   </tr>`;
   }).join('')}</tbody></table>`;
+
+  updateBulkActions();
+}
+
+// 全选/取消全选
+function toggleAllDevices(checkbox) {
+  const checkboxes = document.querySelectorAll('.device-checkbox:not([onchange*="toggleAllDevices"])');
+  checkboxes.forEach(cb => {
+    cb.checked = checkbox.checked;
+    if (checkbox.checked) {
+      _selectedDevices.add(cb.value);
+    } else {
+      _selectedDevices.delete(cb.value);
+    }
+  });
+  updateBulkActions();
+}
+
+// 单个设备选择
+function toggleDeviceSelection(deviceId, checkbox) {
+  if (checkbox.checked) {
+    _selectedDevices.add(deviceId);
+  } else {
+    _selectedDevices.delete(deviceId);
+  }
+  updateBulkActions();
+}
+
+// 更新批量操作栏显示
+function updateBulkActions() {
+  const bulkActions = document.getElementById('bulk-actions');
+  const bulkCount = document.getElementById('bulk-count');
+  if (_selectedDevices.size > 0) {
+    bulkActions.style.display = 'flex';
+    bulkCount.textContent = `${_selectedDevices.size} 已选`;
+  } else {
+    bulkActions.style.display = 'none';
+  }
+}
+
+// 批量启动
+async function bulkStartDevices() {
+  if (_selectedDevices.size === 0) return;
+  if (!confirm(`确定要启动 ${_selectedDevices.size} 个设备吗？`)) return;
+
+  try {
+    const promises = Array.from(_selectedDevices).map(id =>
+      api('/devices/' + id + '/start', { method: 'POST' })
+    );
+    await Promise.all(promises);
+    toast(`已启动 ${_selectedDevices.size} 个设备`);
+    _selectedDevices.clear();
+    loadDevices();
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+}
+
+// 批量停止
+async function bulkStopDevices() {
+  if (_selectedDevices.size === 0) return;
+  if (!confirm(`确定要停止 ${_selectedDevices.size} 个设备吗？`)) return;
+
+  try {
+    const promises = Array.from(_selectedDevices).map(id =>
+      api('/devices/' + id + '/stop', { method: 'POST' })
+    );
+    await Promise.all(promises);
+    toast(`已停止 ${_selectedDevices.size} 个设备`);
+    _selectedDevices.clear();
+    loadDevices();
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+}
+
+// 批量删除
+async function bulkDeleteDevices() {
+  if (_selectedDevices.size === 0) return;
+  if (!confirm(`确定要删除 ${_selectedDevices.size} 个设备吗？此操作不可恢复！`)) return;
+
+  try {
+    const promises = Array.from(_selectedDevices).map(id =>
+      api('/devices/' + id, { method: 'DELETE' })
+    );
+    await Promise.all(promises);
+    toast(`已删除 ${_selectedDevices.size} 个设备`);
+    _selectedDevices.clear();
+    loadDevices();
+  } catch (e) {
+    toast(e.message, 'error');
+  }
 }
 
 function buildInterfaceOptions(selected) {
   const sdkIfaces = _interfaces.filter(i => i.source === 'highway_sdk');
-  const legacyIfaces = _interfaces.filter(i => i.source === 'legacy' && !['tcp', 'udp'].includes(i.transport.toLowerCase()));
+  const legacyIfaces = _interfaces.filter(i => i.source === 'legacy');
   let html = '';
+
   if (sdkIfaces.length) {
-    html += '<optgroup label="设备接口 (已开发,带报文解析)">';
+    html += '<optgroup label="设备驱动 (highway_sdk)">';
     sdkIfaces.forEach(i => {
-      html += `<option value="${i.id}" ${i.id === selected ? 'selected' : ''}>${esc(i.name)} — ${esc(i.device_type.toUpperCase())} (${i.transport.toUpperCase()})</option>`;
+      const displayName = formatDriverName(i);
+      html += `<option value="${i.id}" ${i.id === selected ? 'selected' : ''}>${esc(displayName)} (${i.transport.toUpperCase()})</option>`;
     });
     html += '</optgroup>';
   }
+
   if (legacyIfaces.length) {
-    html += '<optgroup label="通用协议 (有数据语义)">';
+    html += '<optgroup label="通用协议">';
     legacyIfaces.forEach(i => {
       html += `<option value="${i.id}" ${i.id === selected ? 'selected' : ''}>${esc(i.name)} (${i.transport.toUpperCase()})</option>`;
     });
     html += '</optgroup>';
   }
+
   return html;
 }
 

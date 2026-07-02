@@ -30,6 +30,7 @@ HighwayView is an IoT platform for highway monitoring devices, supporting multip
 - **Data Points**: Auto-discovered from device interface on start; `_write_batch` uses upsert (auto-creates unknown tags, never silently drop data)
 - **Logs**: `DeviceLog` has `level` field (info/warning/error); API supports `device_id`+`level`+`start_time`+`end_time` filtering
 - **No Bare SQL**: Use SQLAlchemy ORM, never raw SQL strings
+- **Device Status**: Two independent statuses - `driver_running` (runtime, from DeviceManager.tasks) and `reachable` (DB field, updated by ping endpoint)
 
 ### Operations
 

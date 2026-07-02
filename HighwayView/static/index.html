@@ -6,7 +6,7 @@
 <title>HighwayView 物联网平台</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/css/main.css">
+<link rel="stylesheet" href="/assets/css/main.css?v=11">
 </head>
 <body>
 
@@ -98,10 +98,58 @@
 
     <!-- Devices -->
     <div class="page" id="page-devices">
+      <!-- 设备汇总统计卡片 -->
+      <div class="device-stats-grid" id="device-stats-grid">
+        <div class="device-stat-card">
+          <div class="device-stat-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          </div>
+          <div class="device-stat-content">
+            <div class="device-stat-value" id="stat-total">0</div>
+            <div class="device-stat-label">设备总数</div>
+          </div>
+        </div>
+        <div class="device-stat-card stat-running">
+          <div class="device-stat-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          </div>
+          <div class="device-stat-content">
+            <div class="device-stat-value" id="stat-running">0</div>
+            <div class="device-stat-label">运行中</div>
+          </div>
+        </div>
+        <div class="device-stat-card stat-online">
+          <div class="device-stat-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
+          </div>
+          <div class="device-stat-content">
+            <div class="device-stat-value" id="stat-online">0</div>
+            <div class="device-stat-label">网络在线</div>
+          </div>
+        </div>
+        <div class="device-stat-card stat-alert">
+          <div class="device-stat-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          </div>
+          <div class="device-stat-content">
+            <div class="device-stat-value" id="stat-alert">0</div>
+            <div class="device-stat-label">异常</div>
+          </div>
+        </div>
+      </div>
+
       <div class="card">
         <div class="card-header">
-          <h3>设备管理</h3>
-          <button class="btn btn-primary btn-sm" onclick="showCreateDevice()">+ 新建设备</button>
+          <h3>设备列表</h3>
+          <div style="display:flex;gap:12px;align-items:center">
+            <div class="bulk-actions">
+              <span class="bulk-count" id="bulk-count">0 已选</span>
+              <button class="btn btn-sm btn-start" onclick="bulkStartDevices()">批量启动</button>
+              <button class="btn btn-sm btn-stop" onclick="bulkStopDevices()">批量停止</button>
+              <button class="btn btn-sm btn-danger" onclick="bulkDeleteDevices()">批量删除</button>
+            </div>
+            <button class="btn btn-primary btn-sm" onclick="showCreateDevice()">+ 新建设备</button>
+          </div>
         </div>
         <div class="card-body table-wrap" id="devices-table"></div>
       </div>
@@ -116,6 +164,7 @@
             <h3 id="device-detail-name">设备详情</h3>
             <span id="device-detail-status" class="badge">已停止</span>
             <span id="device-detail-network" class="badge">网络离线</span>
+            <button class="btn-ping" onclick="pingDevice(currentDeviceId)" title="ping 一下检测网络">PING</button>
           </div>
         </div>
         <div class="card-body">
@@ -266,15 +315,15 @@
 <!-- Toast container -->
 <div class="toast-container" id="toasts"></div>
 
-<!-- JS modules (order matters: utils first, then feature modules, then init) -->
-<script src="/assets/js/utils.js?v=7"></script>
-<script src="/assets/js/dashboard.js?v=7"></script>
-<script src="/assets/js/devices.js?v=7"></script>
-<script src="/assets/js/points.js?v=7"></script>
-<script src="/assets/js/pipelines.js?v=7"></script>
-<script src="/assets/js/plugins.js?v=7"></script>
-<script src="/assets/js/logs.js?v=7"></script>
-<script src="/assets/js/navigation.js?v=7"></script>
-<script src="/assets/js/app.js?v=7"></script>
+<!-- JS modules (order matters: utils first, then feature modules, then init) --><link rel="stylesheet" href="/assets/css/main.css?v=15">
+<script src="/assets/js/utils.js?v=15"></script>
+<script src="/assets/js/dashboard.js?v=15"></script>
+<script src="/assets/js/devices.js?v=15"></script>
+<script src="/assets/js/points.js?v=15"></script>
+<script src="/assets/js/pipelines.js?v=15"></script>
+<script src="/assets/js/plugins.js?v=15"></script>
+<script src="/assets/js/logs.js?v=15"></script>
+<script src="/assets/js/navigation.js?v=15"></script>
+<script src="/assets/js/app.js?v=15"></script>
 </body>
 </html>
