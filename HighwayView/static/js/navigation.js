@@ -1,4 +1,4 @@
-/* 导航模块 - 移除设备模板和规则引擎菜单 */
+/* 导航模块 */
 
 const pageTitleMap = {
   'dashboard': '仪表盘',
@@ -11,27 +11,51 @@ const pageTitleMap = {
 
 function initNavigation() {
   document.querySelectorAll('.nav-item').forEach(item => {
-    item.addEventListener('click', () => {
-      document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
-      item.classList.add('active');
-      const page = item.dataset.page;
+    // 点击导航
+    item.addEventListener('click', () => navigateTo(item));
 
-      document.querySelectorAll('.page').forEach(p => {
-        p.classList.remove('active');
-        p.style.animation = '';
-      });
-
-      const targetPage = document.getElementById('page-' + page);
-      if (targetPage) {
-        targetPage.classList.add('active');
-        targetPage.style.animation = 'fadeIn 0.3s ease-out';
+    // 键盘导航：Enter / Space 触发
+    item.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        navigateTo(item);
       }
-
-      document.getElementById('page-title').textContent = pageTitleMap[page] || page;
-      document.getElementById('breadcrumb').textContent = '/ ' + (pageTitleMap[page] || page) + ' /';
-      loadPageData(page);
     });
   });
+
+  // ESC 关闭模态框
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeModal();
+  });
+
+  // 点击模态框外部关闭
+  const modal = document.getElementById('modal');
+  if (modal) {
+    modal.addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) closeModal();
+    });
+  }
+}
+
+/** 导航到指定页面 */
+function navigateTo(item) {
+  document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
+  item.classList.add('active');
+  const page = item.dataset.page;
+
+  document.querySelectorAll('.page').forEach(p => {
+    p.classList.remove('active', 'no-animation');
+  });
+
+  const targetPage = document.getElementById('page-' + page);
+  if (targetPage) {
+    targetPage.classList.add('active');
+    targetPage.style.animation = 'fadeIn 0.3s ease-out';
+  }
+
+  document.getElementById('page-title').textContent = pageTitleMap[page] || page;
+  document.getElementById('breadcrumb').textContent = '/ ' + (pageTitleMap[page] || page) + ' /';
+  loadPageData(page);
 }
 
 function loadPageData(page) {
