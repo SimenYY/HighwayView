@@ -38,6 +38,15 @@ HighwayView is an IoT platform for highway monitoring devices, supporting multip
 - **Middleware**: All middleware (Redis, RabbitMQ, Kafka, NATS) must be optional
 - **Alembic**: Migration filenames must not contain `-` in version numbers
 
+### Frontend
+
+- **XSS Prevention**: Always wrap user data with `esc()` before rendering into HTML
+- **Safe Numbers**: Use `fmtValue(val, digits)` — never `.toFixed()` directly on raw values
+- **Loading States**: `showSkeleton(elementId, rows)` for skeleton placeholders during data fetch
+- **API Clients**: `api(path)` for IoT endpoints; `pluginApi(path)` for plugin endpoints (different base paths)
+- **Cache Busting**: Static assets versioned via `?v=N` query param; bump on any CSS/JS change
+- **Accessibility**: All `<button>` must have `type="button"`; interactive elements need `role`/`aria-label`; SVGs inside controls need `aria-hidden="true"`
+
 ## Quick Reference
 
 ### API Routes
@@ -67,6 +76,7 @@ HighwayView is an IoT platform for highway monitoring devices, supporting multip
 | `HighwayView/drivers/`   | Device drivers implementing DeviceDriver interface       |
 | `HighwayView/iot/`       | Core IoT components (DeviceManager, DeviceTask, engines) |
 | `HighwayView/protocols/` | Legacy protocol adapters (keep for backward compat)      |
+| `HighwayView/static/`    | Frontend SPA: index.html + css/ + js/ (no bundler)       |
 | `scripts/`               | Deployment scripts (pack.bat, install.bat, run.bat)      |
 
 ## Deep Docs
