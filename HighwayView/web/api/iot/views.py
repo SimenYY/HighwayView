@@ -372,8 +372,10 @@ async def list_interfaces() -> list[dict[str, Any]]:
                         "source": "highway_sdk",
                     }
                 )
-            except Exception:
-                pass
+            except Exception as e:
+                from loguru import logger as _logger
+
+                _logger.warning("Failed to load highway_sdk vendor '{}': {}", vendor, e)
     except ImportError:
         pass
 

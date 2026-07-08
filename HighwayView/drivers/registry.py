@@ -74,7 +74,7 @@ def _register_builtin_drivers() -> None:
     drivers = [
         ("vms_dianming", "dianming"),
         ("vms_fenghai", "fenghai"),
-        ("vms_sanxi", "sansi"),
+        ("vms_sansi", "sansi"),
         ("vms_nova", "nova"),
         ("vms_xianke", "xianke"),
     ]
