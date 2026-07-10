@@ -970,7 +970,7 @@ wheels = [
 
 [[package]]
 name = "highwayview"
-version = "0.2.1"
+version = "0.3.0"
 source = { virtual = "." }
 dependencies = [
     { name = "aio-pika" },

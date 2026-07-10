@@ -192,15 +192,16 @@ class DeviceManager:
     async def _auto_discover_points(
         self, session: AsyncSession, device: Device
     ) -> None:
-        """Auto-discover and create data points from device interface.
+        """Auto-discover data points for CMS devices.
 
-        For highway_sdk (CMS) devices, scans get_xxx methods to create points.
-        Only creates points that don't already exist (idempotent).
-        If config.tasks is set, only selected collection tasks become points.
+        highway-sdk v6 uses CmsTags.flatten() which outputs flat key-value
+        pairs (e.g. brightness, text_0, font_0). Point addresses are the
+        flat field names, NOT the get_xxx task names. Points are auto-created
+        by _write_batch upsert on first successful poll, so this method is
+        a no-op — it only logs the available collection tasks for visibility.
         """
         protocol_type = device.protocol_type.value
 
-        # Only auto-discover for highway_sdk vendor protocols
         if not protocol_type.startswith("cms_"):
             return
 
@@ -209,7 +210,6 @@ class DeviceManager:
 
             vendor = protocol_type[4:]  # Remove "cms_" prefix
             meta = sdk_registry.get(vendor)
-
             device_cls = meta.device_class
             if isinstance(device_cls, str):
                 import importlib
@@ -218,46 +218,23 @@ class DeviceManager:
                 module = importlib.import_module(module_path)
                 device_cls = getattr(module, class_name)
 
-            # Scan get_xxx methods to discover points
-            discovered = []
-            for name in dir(device_cls):
-                if name.startswith("get_") and not name.startswith("_"):
-                    attr = getattr(device_cls, name)
-                    if callable(attr):
-                        point_name = name[4:]  # strip "get_"
-                        discovered.append(point_name)
-
-            if not discovered:
-                return
-
-            # Apply user-selected collection tasks filter (config.tasks)
-            selected_tasks = (device.config or {}).get("tasks")
-            if selected_tasks:
-                discovered = [p for p in discovered if p in selected_tasks]
-
-            # Get existing point addresses to avoid duplicates
-            existing_addrs = {p.address for p in device.points}
-
-            # Create missing points
-            created = 0
-            for point_name in discovered:
-                if point_name not in existing_addrs:
-                    point = DataPoint(
-                        device_id=device.id,
-                        name=point_name,
-                        address=point_name,
-                        data_type="float",
-                    )
-                    session.add(point)
-                    device.points.append(point)
-                    created += 1
-
-            if created:
-                await session.commit()
-                logger.info(f"Auto-discovered {created} points for device {device.id}")
+            # Log available collection tasks (get_xxx methods)
+            tasks = [
+                name[4:]
+                for name in dir(device_cls)
+                if name.startswith("get_")
+                and not name.startswith("_")
+                and callable(getattr(device_cls, name))
+            ]
+            selected = (device.config or {}).get("tasks")
+            active = [t for t in tasks if not selected or t in selected]
+            logger.info(
+                f"Device {device.id} collection tasks: {active} "
+                f"(points auto-created on first poll via flatten())"
+            )
 
         except Exception as e:
-            logger.warning(f"Failed to auto-discover points for {device.id}: {e}")
+            logger.warning(f"Failed to scan tasks for device {device.id}: {e}")
 
     async def stop_device(self, device_id: str) -> None:
         """Stop data collection for a device."""

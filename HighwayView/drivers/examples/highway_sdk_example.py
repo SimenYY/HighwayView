@@ -36,16 +36,16 @@ async def example_pull_mode() -> None:
 
         # 拉模式：主动轮询数据
         if not driver.push_mode:
-            # 读取单个数据点
-            brightness = await driver.read("brightness")
-            print(f"  亮度: {brightness}")
+            # 读取单个采集任务（返回扁平化键值对）
+            brightness_data = await driver.read("brightness")
+            print(f"  亮度数据: {brightness_data}")
 
-            play_item = await driver.read("play_item")
-            print(f"  当前播放项: {play_item}")
+            play_item_data = await driver.read("play_item")
+            print(f"  当前播放项数据: {play_item_data}")
 
-            # 批量轮询所有数据点
+            # 批量轮询所有采集任务（扁平化合并）
             all_data = await driver.poll_all_points()
-            print(f"  所有数据: {all_data}")
+            print(f"  所有数据（扁平化）: {all_data}")
 
         # 写操作（控制设备）
         success = await driver.write("brightness", 80)

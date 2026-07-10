@@ -17,43 +17,34 @@ import asyncio
 import contextlib
 import logging
 from collections.abc import Callable
-from datetime import datetime
 from typing import Any
 
 from highway_sdk.core.device import BaseDevice
-from highway_sdk.core.tags import BaseTags
 from highway_sdk.core.transport import Transport
-from pydantic import BaseModel
 
 from HighwayView.drivers.base import DeviceDriver
 
 logger = logging.getLogger(__name__)
 
 
-def _normalize_sdk_value(value: Any) -> Any:
-    """Recursively convert highway_sdk return values to JSON-safe types.
+def _flatten_result(result: Any) -> dict[str, Any]:
+    """Flatten highway-sdk v6+ result into a primitive-only dict.
 
-    highway_sdk v5 ``get_xxx`` methods return ``dict`` s that may contain
-    nested pydantic models (e.g. ``CmsPlayItem``) and ``datetime`` objects.
-    The driver forwards values downstream to the DB layer and the WebSocket
-    broadcast, both of which require JSON-serializable structures. We
-    normalize once, here, so every consumer gets clean data.
+    highway-sdk v6 ``get_xxx`` methods return ``CmsTags`` (pydantic model)
+    with a ``.flatten()`` method that outputs flat key-value pairs
+    (e.g. ``brightness``, ``text_0``, ``font_0``) — all values are
+    int/float/str, no nested objects.
 
-    The previous SDK generation returned flat ``BaseTags`` (primitive
-    fields only); v5 enriches results with structured sub-objects. This
-    helper is what makes the upgrade transparent to the rest of the stack.
+    Falls back to ``model_dump()`` for older models without ``flatten()``,
+    or returns the dict as-is if already a dict.
     """
-    if isinstance(value, BaseModel):
-        return {
-            k: _normalize_sdk_value(v) for k, v in value.model_dump().items()
-        }
-    if isinstance(value, datetime):
-        return value.isoformat()
-    if isinstance(value, dict):
-        return {k: _normalize_sdk_value(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple, set)):
-        return [_normalize_sdk_value(v) for v in value]
-    return value
+    if hasattr(result, "flatten"):
+        return result.flatten()
+    if hasattr(result, "model_dump"):
+        return result.model_dump()
+    if isinstance(result, dict):
+        return result
+    return {}
 
 
 class HighwaySDKDriver(DeviceDriver):
@@ -246,8 +237,10 @@ class HighwaySDKDriver(DeviceDriver):
 
                 try:
                     data = await self._transport.receive()
-                    if data and self._device is not None and hasattr(
-                        self._device, "parse_push_data"
+                    if (
+                        data
+                        and self._device is not None
+                        and hasattr(self._device, "parse_push_data")
                     ):
                         parsed = await self._device.parse_push_data(data)
                         if parsed:
@@ -260,11 +253,9 @@ class HighwaySDKDriver(DeviceDriver):
         except asyncio.CancelledError:
             pass
 
-    def _on_push_data(self, data: dict[str, Any] | BaseTags) -> None:
-        """处理推送数据。"""
-        # 转换为字典并归一化（v5 可能携带嵌套 pydantic / datetime）
-        tags_dict = data.model_dump() if isinstance(data, BaseTags) else data
-        tags_dict = _normalize_sdk_value(tags_dict)
+    def _on_push_data(self, data: Any) -> None:
+        """处理推送数据（扁平化）。"""
+        tags_dict = _flatten_result(data)
 
         # 更新缓存
         self._last_tags.update(tags_dict)
@@ -305,12 +296,18 @@ class HighwaySDKDriver(DeviceDriver):
         """检查连接状态。"""
         return self._transport is not None and self._transport.is_connected
 
-    async def read(self, point_address: str) -> Any:
-        """读取数据点。
+    async def read(self, point_address: str) -> dict[str, Any] | None:
+        """读取采集任务数据（扁平化输出）。
 
-        拉模式：主动调用 device.get_xxx() 获取数据
-        推模式：返回缓存的最新值
-        混合模式：暂停推送监听，执行拉请求，恢复监听
+        Args:
+            point_address: 采集任务名（如 "brightness"、"play_item"）。
+
+        Returns:
+            扁平化键值对字典，或 None。
+
+        拉模式：主动调用 device.get_xxx() 获取数据，使用 flatten() 输出。
+        推模式：返回缓存的最新值。
+        混合模式：暂停推送监听，执行拉请求，恢复监听。
         """
         if not await self.is_connected():
             logger.error("未连接 %s:%s", self._host, self._port)
@@ -318,9 +315,8 @@ class HighwaySDKDriver(DeviceDriver):
 
         # 纯推模式：返回缓存值
         if self._push_mode and not self._pull_mode:
-            return self._last_tags.get(point_address)
+            return self._last_tags or None
 
-        # 拉模式：主动请求
         method_name = f"get_{point_address}"
         if method_name not in self._read_methods:
             logger.error("设备不支持读取 %s", point_address)
@@ -335,19 +331,9 @@ class HighwaySDKDriver(DeviceDriver):
             try:
                 method = getattr(self._device, method_name)
                 result = await method()
-
-                # 归一化 v5 结构化返回（嵌套 pydantic / datetime → JSON 安全）
-                if isinstance(result, BaseTags):
-                    # 旧版残留路径：BaseTags 已是空基类，转 dict 兜底
-                    result = result.model_dump()
-                result = _normalize_sdk_value(result)
-
-                # 转换结果
-                if isinstance(result, dict):
-                    self._last_tags.update(result)
-                    return result.get(point_address, result)
-                self._last_tags[point_address] = result
-                return result
+                flat = _flatten_result(result)
+                self._last_tags.update(flat)
+                return flat
 
             except Exception as e:
                 logger.error("读取 %s 失败: %s", point_address, e)
@@ -378,10 +364,7 @@ class HighwaySDKDriver(DeviceDriver):
                 method = getattr(self._device, method_name)
                 result = await method(value)
 
-                # 检查操作结果（兼容 v5 可能返回结构化结果的情况）
-                if isinstance(result, BaseTags):
-                    tags_dict = result.model_dump()
-                    return tags_dict.get("is_ok", True)
+                # set_xxx 成功返回 None，失败抛异常
                 if isinstance(result, dict):
                     return result.get("is_ok", True)
 
@@ -400,10 +383,11 @@ class HighwaySDKDriver(DeviceDriver):
         self._data_callback = callback
 
     async def poll_all_points(self) -> dict[str, Any]:
-        """轮询所有数据点。
+        """轮询所有采集任务（扁平化输出）。
 
-        拉模式：调用所有 get_xxx 方法
-        推模式：返回缓存值
+        拉模式：调用所有 get_xxx 方法，使用 CmsTags.flatten() 输出扁平化键值对，
+        合并到单个 dict（如 brightness=80, text_0="前方施工", font_0="黑体"）。
+        推模式：返回缓存值。
 
         若 config.tasks 已配置，则只轮询选中的采集任务。
         """
@@ -414,17 +398,19 @@ class HighwaySDKDriver(DeviceDriver):
         if self._push_mode and not self._pull_mode:
             return self._last_tags.copy()
 
-        # 拉模式：轮询所有点（按 config.tasks 过滤）
+        # 拉模式：轮询所有任务（按 config.tasks 过滤），扁平化合并
         selected_tasks = self._config.get("tasks")
-        results = {}
+        results: dict[str, Any] = {}
         for method_name in self._read_methods:
             point_name = method_name.replace("get_", "")
             if selected_tasks and point_name not in selected_tasks:
                 continue
             try:
-                value = await self.read(point_name)
-                if value is not None:
-                    results[point_name] = value
+                method = getattr(self._device, method_name)
+                result = await method()
+                flat = _flatten_result(result)
+                results.update(flat)
+                self._last_tags.update(flat)
             except Exception as e:
                 logger.error("轮询 %s 失败: %s", point_name, e)
 
