@@ -26,7 +26,7 @@ class ProtocolAdapterDriver(DeviceDriver):
         adapter_cls: type[ProtocolAdapter],
         config: dict[str, Any],
         points: list[dict[str, Any]] | None = None,
-    ):
+    ) -> None:
         self._adapter_cls = adapter_cls
         self._config = config
         self._points = points or []
@@ -89,10 +89,9 @@ class ProtocolAdapterDriver(DeviceDriver):
                 value = await self._adapter.read(point_config)
                 logger.debug("Read %s = %s", point_address, value)
                 return value
-            else:
-                value = await self._adapter.read({"address": point_address})
-                logger.debug("Read %s = %s", point_address, value)
-                return value
+            value = await self._adapter.read({"address": point_address})
+            logger.debug("Read %s = %s", point_address, value)
+            return value
         except Exception as e:
             logger.error("Read failed for %s: %s", point_address, e)
             return None

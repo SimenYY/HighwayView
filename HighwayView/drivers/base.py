@@ -1,7 +1,7 @@
 """Unified DeviceDriver interface for all device communication protocols.
 
 This abstracts both:
-- highway_sdk based protocols (VMS vendors, push mode)
+- highway_sdk based protocols (CMS vendors, push mode)
 - Legacy ProtocolAdapter based protocols (MQTT, Modbus, HTTP, poll mode)
 
 All drivers must implement this interface.
@@ -16,7 +16,7 @@ class DeviceDriver(ABC):
     """Unified interface for device communication.
 
     Drivers operate in one of two modes:
-    - PUSH mode: Device sends data autonomously (e.g., VMS vendors via highway_sdk)
+    - PUSH mode: Device sends data autonomously (e.g., CMS vendors via highway_sdk)
     - POLL mode: System requests data at intervals (e.g., Modbus, HTTP)
 
     Write operations are always request-response.
@@ -29,17 +29,14 @@ class DeviceDriver(ABC):
         Returns:
             True if connection succeeded, False otherwise.
         """
-        pass
 
     @abstractmethod
     async def disconnect(self) -> None:
         """Close connection to device."""
-        pass
 
     @abstractmethod
     async def is_connected(self) -> bool:
         """Check if device is currently connected."""
-        pass
 
     @abstractmethod
     async def read(self, point_address: str) -> Any:
@@ -54,7 +51,6 @@ class DeviceDriver(ABC):
         Returns:
             The value read from the device, or None if failed.
         """
-        pass
 
     @abstractmethod
     async def write(self, point_address: str, value: Any) -> bool:
@@ -67,15 +63,15 @@ class DeviceDriver(ABC):
         Returns:
             True if write succeeded, False otherwise.
         """
-        pass
 
     @property
     @abstractmethod
     def push_mode(self) -> bool:
         """Return True if this driver operates in push mode."""
-        pass
 
-    def set_data_callback(self, callback: Callable[[dict[str, Any]], None]) -> None:
+    def set_data_callback(  # noqa: B027
+        self, callback: Callable[[dict[str, Any]], None]
+    ) -> None:
         """Set callback for push-mode data events.
 
         Called when device sends data in push mode.
@@ -84,4 +80,3 @@ class DeviceDriver(ABC):
         Args:
             callback: Function to call with {point_address: value} dict.
         """
-        pass

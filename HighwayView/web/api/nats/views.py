@@ -1,7 +1,8 @@
 from fastapi import APIRouter, Depends
+from nats.aio.client import Client
+
 from HighwayView.services.nats.dependencies import get_nats
 from HighwayView.web.api.nats.schema import NatsMessage
-from nats.aio.client import Client
 
 router = APIRouter()
 

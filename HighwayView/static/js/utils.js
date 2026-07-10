@@ -2,6 +2,21 @@
 
 const API = '/api/iot';
 
+/** 驱动类型中文名映射（全局共享，仪表盘/设备页通用） */
+const PROTOCOL_LABELS = {
+  'cms_dianming': '可变信息标志-电明',
+  'cms_fenghai': '可变信息标志-丰海',
+  'cms_sansi': '可变信息标志-三思',
+  'cms_nova': '可变信息标志-诺瓦',
+  'cms_xianke': '可变信息标志-显科',
+};
+
+/** 将 protocol_type 字符串转为中文名 */
+function formatProtocolType(protocol_type) {
+  if (!protocol_type) return '未指定';
+  return PROTOCOL_LABELS[protocol_type] || protocol_type;
+}
+
 /**
  * 统一 API 请求封装
  * @param {string} path - API 路径
@@ -296,7 +311,7 @@ function initTheme() {
 // ════════════════════════════════════════════════════════════════════════════
 
 /** 渲染设备日志表 */
-function renderDeviceLogs(elementId, logs) {
+function renderDeviceLogs(elementId, logs, deviceMap = {}) {
   const el = document.getElementById(elementId);
   if (!el) return;
 
@@ -310,9 +325,10 @@ function renderDeviceLogs(elementId, logs) {
   </tr></thead><tbody>${logs.map(l => {
     const levelClass = l.level === 'error' ? 'error' : l.level === 'warning' ? 'offline' : 'success';
     const eventClass = l.event_type === 'error' ? 'error' : l.event_type === 'connect' ? 'online' : 'offline';
+    const devName = deviceMap[l.device_id] || (l.device_id || '').slice(0, 8);
     return `<tr>
     <td class="mono cell-sm cell-muted">${fmtDate(l.created_at)}</td>
-    <td class="mono cell-sm">${esc((l.device_id || '').slice(0, 8))}</td>
+    <td class="mono cell-sm">${esc(devName)}</td>
     <td><span class="badge badge-${levelClass}">${esc(l.level || 'info')}</span></td>
     <td><span class="badge badge-${eventClass}">${esc(l.event_type || '-')}</span></td>
     <td class="mono cell-sm">${esc(l.direction || '-')}</td>

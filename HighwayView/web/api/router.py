@@ -1,12 +1,6 @@
 from fastapi.routing import APIRouter
-from HighwayView.web.api import users
-from HighwayView.db.models.users import api_users
-from HighwayView.web.api import echo
-from HighwayView.web.api import dummy
-from HighwayView.web.api import docs
-from HighwayView.web.api import monitoring
-from HighwayView.web.api import iot
-from HighwayView.web.api import ws
+
+from HighwayView.web.api import docs, dummy, echo, iot, monitoring, users, ws
 
 api_router = APIRouter()
 api_router.include_router(monitoring.router)

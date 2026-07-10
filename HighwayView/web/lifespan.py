@@ -1,14 +1,18 @@
 import logging
-from typing import AsyncGenerator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
-from HighwayView.settings import settings
 from opentelemetry import metrics, trace
 from opentelemetry.exporter.otlp.proto.grpc._log_exporter import OTLPLogExporter
 from opentelemetry.exporter.otlp.proto.grpc.metric_exporter import OTLPMetricExporter
 from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
+from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
+from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
+from opentelemetry.sdk.metrics import MeterProvider
+from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
 from opentelemetry.sdk.resources import (
     DEPLOYMENT_ENVIRONMENT,
     SERVICE_NAME,
@@ -17,15 +21,11 @@ from opentelemetry.sdk.resources import (
 )
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
-from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
-from opentelemetry.sdk.metrics import MeterProvider
-from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
-from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
-from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from HighwayView.iot import DeviceManager, PipelineEngine
 from HighwayView.protocols import ProtocolRegistry  # noqa: F401 - register adapters
+from HighwayView.settings import settings
 
 
 def _setup_db(app: FastAPI) -> None:  # pragma: no cover
@@ -142,7 +142,7 @@ def stop_opentelemetry(app: FastAPI) -> None:  # pragma: no cover
 @asynccontextmanager
 async def lifespan_setup(
     app: FastAPI,
-) -> AsyncGenerator[None, None]:  # pragma: no cover
+) -> AsyncGenerator[None]:  # pragma: no cover
     """
     Actions to run on application startup.
 
@@ -160,14 +160,17 @@ async def lifespan_setup(
 
     app.state.device_manager = DeviceManager(app.state.db_session_factory)
     app.state.pipeline_engine = PipelineEngine(app.state.db_session_factory)
+    # Wire pipeline engine into device manager for event-driven forwarding
+    app.state.device_manager.pipeline_engine = app.state.pipeline_engine
     await app.state.device_manager.start()
     await app.state.pipeline_engine.start()
 
-    from HighwayView.db.models.iot import Device
     from sqlalchemy import select
 
+    from HighwayView.db.models.iot import Device
+
     async with app.state.db_session_factory() as session:
-        result = await session.execute(select(Device).where(Device.enabled == True))
+        result = await session.execute(select(Device).where(Device.enabled))
         devices = result.scalars().all()
         for device in devices:
             await app.state.device_manager.start_device(device.id)

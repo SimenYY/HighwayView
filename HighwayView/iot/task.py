@@ -4,7 +4,7 @@ Each device runs in its own asyncio Task, which handles:
 - Connection management with automatic reconnection
 - Polling loop for poll-mode protocols (Modbus, HTTP, etc.)
 - Write command queue for async write operations
-- Data event callbacks for push-mode protocols (VMS via highway_sdk)
+- Data event callbacks for push-mode protocols (CMS via highway_sdk)
 
 Lifecycle:
     1. start() → create Task, enter main loop
@@ -21,7 +21,8 @@ Lifecycle:
 from __future__ import annotations
 
 import asyncio
-import logging
+import contextlib
+from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Any
 
@@ -30,13 +31,13 @@ from loguru import logger
 from HighwayView.db.models.iot import DeviceStatus
 from HighwayView.drivers.base import DeviceDriver
 
-logger = logging.getLogger(__name__)
-
 
 class WriteCommand:
     """Represents a write command to be sent to a device."""
 
-    def __init__(self, point_address: str, value: Any, future: asyncio.Future):
+    def __init__(
+        self, point_address: str, value: Any, future: asyncio.Future[Any]
+    ) -> None:
         self.point_address = point_address
         self.value = value
         self.future = future
@@ -50,16 +51,16 @@ class DeviceTask:
         device_id: str,
         driver: DeviceDriver,
         poll_interval: int = 5,
-        status_callback=None,
-        data_callback=None,
-    ):
+        status_callback: Callable[[str, DeviceStatus], Awaitable[None]] | None = None,
+        data_callback: Callable[[str, dict[str, Any]], Awaitable[None]] | None = None,
+    ) -> None:
         self.device_id = device_id
         self.driver = driver
         self.poll_interval = poll_interval
         self.status_callback = status_callback
         self.data_callback = data_callback
         self.write_queue: asyncio.Queue[WriteCommand] = asyncio.Queue()
-        self.task: asyncio.Task | None = None
+        self.task: asyncio.Task[None] | None = None
         self.running = False
         self._reconnect_delay = 1.0
         self._max_reconnect_delay = 30.0
@@ -92,10 +93,8 @@ class DeviceTask:
 
         if self.task:
             self.task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await self.task
-            except asyncio.CancelledError:
-                pass
             self.task = None
 
         await self.driver.disconnect()
@@ -126,7 +125,7 @@ class DeviceTask:
 
         try:
             return await asyncio.wait_for(future, timeout=10.0)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             logger.error("Write timeout for %s", self.device_id)
             return False
         except Exception as e:
@@ -182,7 +181,7 @@ class DeviceTask:
                 try:
                     await asyncio.wait_for(self._data_event.wait(), timeout=1.0)
                     self._data_event.clear()
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     pass
 
                 await self._process_write_queue()
@@ -261,7 +260,7 @@ class DeviceTask:
         """Handle data received from device."""
         if self.data_callback:
             try:
-                asyncio.create_task(self.data_callback(self.device_id, data))
+                asyncio.create_task(self.data_callback(self.device_id, data))  # type: ignore[arg-type]  # noqa: RUF006
             except Exception as e:
                 logger.error("Data callback failed: %s", e)
         # Signal event for push-mode loop

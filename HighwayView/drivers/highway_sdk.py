@@ -1,7 +1,7 @@
 """HighwaySDKDriver - 统一设备驱动接口
 
 从第一性原理设计，支持三种通信模式：
-1. 纯拉模式（Pull）：平台主动请求，设备响应（如 VMS 设备）
+1. 纯拉模式（Pull）：平台主动请求，设备响应（如 CMS 设备）
 2. 纯推模式（Push）：设备主动推送数据（如某些 TCP 设备）
 3. 混合模式（Mixed）：同时支持拉和推
 
@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from collections.abc import Callable
 from typing import Any
@@ -36,7 +37,7 @@ class HighwaySDKDriver(DeviceDriver):
         host: str,
         port: int,
         config: dict[str, Any] | None = None,
-    ):
+    ) -> None:
         """初始化驱动。
 
         Args:
@@ -64,7 +65,7 @@ class HighwaySDKDriver(DeviceDriver):
 
         # 并发控制
         self._request_lock = asyncio.Lock()  # 序列化请求
-        self._listener_task: asyncio.Task | None = None
+        self._listener_task: asyncio.Task[None] | None = None
         self._listener_paused = False  # 拉模式请求时暂停推送监听
 
         # 设备能力
@@ -166,10 +167,7 @@ class HighwaySDKDriver(DeviceDriver):
         elif any(
             hasattr(self._device, method)
             for method in ["subscribe", "listen", "on_data", "start_listening"]
-        ):
-            self._push_mode = True
-        # 方式3：配置中明确指定
-        elif self._config.get("push_mode", False):
+        ) or self._config.get("push_mode", False):
             self._push_mode = True
 
     async def _start_push_listener(self) -> None:
@@ -230,13 +228,13 @@ class HighwaySDKDriver(DeviceDriver):
 
                 try:
                     data = await self._transport.receive()
-                    if data:
-                        # 尝试解析数据（需要设备提供解析方法）
-                        if hasattr(self._device, "parse_push_data"):
-                            parsed = await self._device.parse_push_data(data)
-                            if parsed:
-                                self._on_push_data(parsed)
-                except asyncio.TimeoutError:
+                    if data and self._device is not None and hasattr(
+                        self._device, "parse_push_data"
+                    ):
+                        parsed = await self._device.parse_push_data(data)
+                        if parsed:
+                            self._on_push_data(parsed)
+                except TimeoutError:
                     continue
                 except Exception as e:
                     logger.debug("接收数据错误: %s", e)
@@ -247,10 +245,7 @@ class HighwaySDKDriver(DeviceDriver):
     def _on_push_data(self, data: dict[str, Any] | BaseTags) -> None:
         """处理推送数据。"""
         # 转换为字典
-        if isinstance(data, BaseTags):
-            tags_dict = data.model_dump()
-        else:
-            tags_dict = data
+        tags_dict = data.model_dump() if isinstance(data, BaseTags) else data
 
         # 更新缓存
         self._last_tags.update(tags_dict)
@@ -267,10 +262,8 @@ class HighwaySDKDriver(DeviceDriver):
         # 停止监听器
         if self._listener_task and not self._listener_task.done():
             self._listener_task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await self._listener_task
-            except asyncio.CancelledError:
-                pass
             self._listener_task = None
 
         # 清理连接
@@ -329,8 +322,7 @@ class HighwaySDKDriver(DeviceDriver):
                     tags_dict = result.model_dump()
                     self._last_tags.update(tags_dict)
                     return tags_dict.get(point_address, tags_dict)
-                else:
-                    return result
+                return result
 
             except Exception as e:
                 logger.error("读取 %s 失败: %s", point_address, e)
@@ -385,6 +377,8 @@ class HighwaySDKDriver(DeviceDriver):
 
         拉模式：调用所有 get_xxx 方法
         推模式：返回缓存值
+
+        若 config.tasks 已配置，则只轮询选中的采集任务。
         """
         if not await self.is_connected():
             return {}
@@ -393,10 +387,13 @@ class HighwaySDKDriver(DeviceDriver):
         if self._push_mode and not self._pull_mode:
             return self._last_tags.copy()
 
-        # 拉模式：轮询所有点
+        # 拉模式：轮询所有点（按 config.tasks 过滤）
+        selected_tasks = self._config.get("tasks")
         results = {}
         for method_name in self._read_methods:
             point_name = method_name.replace("get_", "")
+            if selected_tasks and point_name not in selected_tasks:
+                continue
             try:
                 value = await self.read(point_name)
                 if value is not None:

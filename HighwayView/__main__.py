@@ -4,7 +4,7 @@ import shutil
 from pathlib import Path
 
 import uvicorn
-from HighwayView import __version__
+
 from HighwayView.settings import settings
 
 
@@ -37,7 +37,6 @@ def main() -> None:
     """Entrypoint of the application."""
     set_multiproc_dir()
 
-    print(f"HighwayView v{__version__} starting...")
 
     is_windows = platform.system() == "Windows"
     workers = 1 if is_windows else settings.workers_count

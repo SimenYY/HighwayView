@@ -13,6 +13,7 @@ Refactored per first-principles review:
 import enum
 import uuid
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import (
     JSON,
@@ -32,7 +33,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from HighwayView.db.base import Base
 
 
-class ProtocolType(str, enum.Enum):
+class ProtocolType(enum.StrEnum):
     """Supported device protocols.
 
     VMS_* are highway_sdk vendor protocols (complete implementations with
@@ -48,14 +49,14 @@ class ProtocolType(str, enum.Enum):
     WEBSOCKET = "websocket"
     OPC_UA = "opcua"
     # Highway SDK vendor protocols (complete device interfaces)
-    VMS_DIANMING = "vms_dianming"
-    VMS_FENGHAI = "vms_fenghai"
-    VMS_SANXI = "vms_sanxi"
-    VMS_NOVA = "vms_nova"
-    VMS_XIANKE = "vms_xianke"
+    CMS_DIANMING = "cms_dianming"
+    CMS_FENGHAI = "cms_fenghai"
+    CMS_SANSI = "cms_sansi"
+    CMS_NOVA = "cms_nova"
+    CMS_XIANKE = "cms_xianke"
 
 
-class DeviceStatus(str, enum.Enum):
+class DeviceStatus(enum.StrEnum):
     ONLINE = "online"
     OFFLINE = "offline"
     ERROR = "error"
@@ -79,7 +80,7 @@ class Device(Base):
     # Protocol type directly on device (no template FK)
     protocol_type: Mapped[ProtocolType] = mapped_column(Enum(ProtocolType))
     # Actual connection config, e.g. {"host": "192.168.1.1", "port": 502}
-    config: Mapped[dict] = mapped_column(JSON, default=dict)
+    config: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     status: Mapped[DeviceStatus] = mapped_column(
         Enum(DeviceStatus),
         default=DeviceStatus.OFFLINE,
@@ -93,7 +94,12 @@ class Device(Base):
     reachable: Mapped[bool] = mapped_column(
         Boolean,
         default=True,
-        comment="Network reachable (updated by ping)",
+        comment="Port open (updated by auto reachability check)",
+    )
+    ip_reachable: Mapped[bool] = mapped_column(
+        Boolean,
+        default=True,
+        comment="IP reachable (updated by auto reachability check)",
     )
     last_seen: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
@@ -110,7 +116,7 @@ class Device(Base):
 class DataPoint(Base):
     """A data point on a device - auto-discovered from device interface.
 
-    For highway_sdk (VMS) devices, points are auto-created on device start
+    For highway_sdk (CMS) devices, points are auto-created on device start
     by scanning get_xxx methods. For push-mode devices, unknown tags are
     auto-created on first receipt.
     """
@@ -145,7 +151,7 @@ class Pipeline(Base):
 
     Simplified per first-principles: removed filter_expr/transform_expr (eval
     was overkill for simple IoT forwarding). action dict holds config like:
-    {"type": "forward_mqtt", "broker": "...", "port": 1883, "topic_prefix": "..."}
+    {"type": "forward_mqtt", "broker": "...", "port": 1883, "topic": "..."}
     """
 
     __tablename__ = "pipeline"
@@ -161,8 +167,8 @@ class Pipeline(Base):
         ForeignKey("device.id"),
         nullable=True,
     )
-    # Action config: {"type": "forward_mqtt", "broker": "...", "topic_prefix": "..."}
-    action: Mapped[dict] = mapped_column(JSON, default=dict)
+    # Action config: {"type": "forward_mqtt", "broker": "...", "topic": "..."}
+    action: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime,

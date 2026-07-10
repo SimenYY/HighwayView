@@ -1,21 +1,20 @@
-from typing import List
 
 from fastapi import APIRouter
 from fastapi.param_functions import Depends
+
 from HighwayView.db.dao.dummy_dao import DummyDAO
 from HighwayView.db.models.dummy_model import DummyModel
-from HighwayView.web.api.dummy.schema import (DummyModelDTO,
-                                                                DummyModelInputDTO)
+from HighwayView.web.api.dummy.schema import DummyModelDTO, DummyModelInputDTO
 
 router = APIRouter()
 
 
-@router.get("/", response_model=List[DummyModelDTO])
+@router.get("/", response_model=list[DummyModelDTO])
 async def get_dummy_models(
     limit: int = 10,
     offset: int = 0,
     dummy_dao: DummyDAO = Depends(),
-) -> List[DummyModel]:
+) -> list[DummyModel]:
     """
     Retrieve all dummy objects from the database.
 

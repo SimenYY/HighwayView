@@ -3,7 +3,7 @@ from fastapi import Request
 from taskiq import TaskiqDepends
 
 
-def get_kafka_producer(request: Request = TaskiqDepends()) -> AIOKafkaProducer:  # pragma: no cover
+def get_kafka_producer(request: Request = TaskiqDepends()) -> AIOKafkaProducer:  # pragma: no cover  # noqa: E501
     """
     Returns kafka producer.
 

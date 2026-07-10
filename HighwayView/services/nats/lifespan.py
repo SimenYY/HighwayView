@@ -1,6 +1,8 @@
-from fastapi import FastAPI
 import asyncio
+
 import nats
+from fastapi import FastAPI
+
 from HighwayView.settings import settings
 
 

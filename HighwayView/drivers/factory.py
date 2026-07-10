@@ -9,7 +9,7 @@ Usage:
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from HighwayView.drivers.base import DeviceDriver
 from HighwayView.drivers.registry import DriverRegistry
@@ -25,7 +25,7 @@ class DriverFactory:
     """Factory for creating DeviceDriver instances."""
 
     @classmethod
-    def create(cls, device: "Device") -> DeviceDriver | None:
+    def create(cls, device: Device) -> DeviceDriver | None:
         """Create a DeviceDriver based on the device's protocol type.
 
         Args:
@@ -37,7 +37,7 @@ class DriverFactory:
         protocol_type = device.protocol_type.value
         config = device.config or {}
 
-        # Try highway_sdk drivers first (VMS vendor protocols)
+        # Try highway_sdk drivers first (CMS vendor protocols)
         if DriverRegistry.has(protocol_type):
             return cls._create_highway_sdk_driver(protocol_type, config)
 
@@ -52,7 +52,7 @@ class DriverFactory:
     def _create_highway_sdk_driver(
         cls,
         protocol_type: str,
-        config: dict,
+        config: dict[str, Any],
     ) -> DeviceDriver | None:
         """Create a HighwaySDKDriver for highway_sdk based protocols."""
         try:
@@ -61,9 +61,9 @@ class DriverFactory:
             logger.error("highway_sdk is not installed")
             return None
 
-        # Extract vendor name from protocol_type (e.g., "vms_dianming" -> "dianming")
-        if protocol_type.startswith("vms_"):
-            vendor = protocol_type[4:]  # Remove "vms_" prefix
+        # Extract vendor name from protocol_type (e.g., "cms_dianming" -> "dianming")
+        if protocol_type.startswith("cms_"):
+            vendor = protocol_type[4:]  # Remove "cms_" prefix
         else:
             logger.error("Invalid highway_sdk protocol type: %s", protocol_type)
             return None
@@ -81,9 +81,9 @@ class DriverFactory:
     @classmethod
     def _create_protocol_adapter_driver(
         cls,
-        device: "Device",
+        device: Device,
         protocol_type: str,
-        config: dict,
+        config: dict[str, Any],
     ) -> DeviceDriver | None:
         """Create a ProtocolAdapterDriver for legacy protocols."""
         from HighwayView.drivers.protocol_adapter import ProtocolAdapterDriver

@@ -192,8 +192,11 @@ async def test_device_ping(client: AsyncClient):
     ping_resp = await client.post(f"/api/iot/devices/{device_id}/ping")
     assert ping_resp.status_code == 200
     result = ping_resp.json()
-    assert "reachable" in result
-    assert isinstance(result["reachable"], bool)
+    # 网络状态拆分为 IP 可达 + 端口开放双指标
+    assert "ip_reachable" in result
+    assert "port_open" in result
+    assert isinstance(result["ip_reachable"], bool)
+    assert isinstance(result["port_open"], bool)
 
     # 清理
     await client.delete(f"/api/iot/devices/{device_id}")

@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-HighwayView is an IoT platform for highway monitoring devices, supporting multiple protocols (VMS vendors via highway-sdk, MQTT, Modbus, HTTP, TCP, UDP, WebSocket).
+HighwayView is an IoT platform for highway monitoring devices, supporting multiple protocols (CMS vendors via highway-sdk, MQTT, Modbus, HTTP, TCP, UDP, WebSocket).
 
 **Key Features:**
 
@@ -22,6 +22,8 @@ HighwayView is an IoT platform for highway monitoring devices, supporting multip
 - **Database Path**: `db_file` must be `PROJECT_DIR / "db.sqlite3"` (never temp directory)
 - **API Path Parameters**: Always use `str` type, never `UUID` type
 - **Device Model**: Device stores `protocol_type` directly (no template layer); creation is 1-step (select interface + ip + port)
+- **Collection Tasks**: `config.tasks` is a string list selecting which `get_*` methods to poll. If set, both `DeviceManager._auto_discover_points` and `HighwaySDKDriver.poll_all_points` filter by it. If empty/missing, all `get_*` methods are used. Edit panel must pre-check based on existing `config.tasks`.
+- **CMS Naming**: All 情报板/可变信息标志 protocol types use `cms_*` prefix (e.g., `cms_dianming`). `vms_*` is legacy and migrated to `cms_*` via Alembic.
 - **Pipeline**: Only `forward_mqtt` action (broker+port+topic_prefix); no eval, no Kafka/webhook
 
 ### Safety
@@ -46,6 +48,8 @@ HighwayView is an IoT platform for highway monitoring devices, supporting multip
 - **API Clients**: `api(path)` for IoT endpoints; `pluginApi(path)` for plugin endpoints (different base paths)
 - **Cache Busting**: Static assets versioned via `?v=N` query param; bump on any CSS/JS change
 - **Accessibility**: All `<button>` must have `type="button"`; interactive elements need `role`/`aria-label`; SVGs inside controls need `aria-hidden="true"`
+- **Grandma-Friendly UI**: Driver names must be Chinese (`formatDriverName` in devices.js maps `cms_dianming`→`可变信息标志-电明`); data point labels via `TASK_LABELS` in `views.py` (`brightness`→`亮度及控制方式`). Never show raw English identifiers to end users.
+- **Ping**: `POST /devices/{id}/ping` uses `asyncio.open_connection(host, port)` TCP check (NOT subprocess ICMP — fails on Windows). Updates `device.reachable` field.
 
 ## Quick Reference
 

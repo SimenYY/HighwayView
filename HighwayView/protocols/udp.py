@@ -1,4 +1,5 @@
 """UDP protocol adapter."""
+
 import asyncio
 import json
 from typing import Any
@@ -9,12 +10,12 @@ from HighwayView.protocols.base import ProtocolAdapter
 class UDPAdapter(ProtocolAdapter):
     """UDP protocol adapter for custom devices."""
 
-    def __init__(self):
-        self.transport = None
-        self.protocol = None
-        self.config = None
+    def __init__(self) -> None:
+        self.transport: asyncio.DatagramTransport | None = None
+        self.protocol: UDPProtocol | None = None
+        self.config: dict[str, Any] | None = None
         self.connected = False
-        self.last_data = None
+        self.last_data: Any = None
 
     async def connect(self, config: dict[str, Any]) -> bool:
         """Connect to UDP device."""
@@ -75,10 +76,10 @@ class UDPAdapter(ProtocolAdapter):
 class UDPProtocol(asyncio.DatagramProtocol):
     """UDP protocol handler."""
 
-    def __init__(self, adapter: UDPAdapter):
+    def __init__(self, adapter: UDPAdapter) -> None:
         self.adapter = adapter
 
-    def datagram_received(self, data: bytes, addr: tuple[str, int]):
+    def datagram_received(self, data: bytes, addr: tuple[str, int]) -> None:
         """Handle received UDP datagram."""
         try:
             text = data.decode().strip()
@@ -86,5 +87,5 @@ class UDPProtocol(asyncio.DatagramProtocol):
                 self.adapter.last_data = json.loads(text)
             except json.JSONDecodeError:
                 self.adapter.last_data = text
-        except Exception:
+        except Exception:  # noqa: S110
             pass

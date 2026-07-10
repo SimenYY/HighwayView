@@ -1,4 +1,5 @@
 from fastapi import APIRouter
+
 from HighwayView.web.api.echo.schema import Message
 
 router = APIRouter()

@@ -3,9 +3,8 @@ import uuid
 
 from fastapi import FastAPI
 from httpx import AsyncClient
-from starlette import status
-from HighwayView.settings import settings
 from nats.aio.client import Client
+from starlette import status
 
 
 async def test_message_publishing(

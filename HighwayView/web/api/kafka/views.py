@@ -1,5 +1,6 @@
 from aiokafka import AIOKafkaProducer
 from fastapi import APIRouter, Depends
+
 from HighwayView.services.kafka.dependencies import get_kafka_producer
 from HighwayView.web.api.kafka.schema import KafkaMessage
 

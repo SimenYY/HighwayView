@@ -1,15 +1,13 @@
-import logging
+
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
-from HighwayView.settings import settings
-from HighwayView.web.api.router import api_router
-
-from HighwayView.web.lifespan import lifespan_setup
-from HighwayView.log import configure_logging
-from pathlib import Path
-
 from fastapi.staticfiles import StaticFiles
+
+from HighwayView.log import configure_logging
+from HighwayView.web.api.router import api_router
+from HighwayView.web.lifespan import lifespan_setup
 
 APP_ROOT = Path(__file__).parent.parent
 
@@ -38,7 +36,7 @@ def get_app() -> FastAPI:
 
     # Serve frontend at root
     @app.get("/")
-    async def serve_frontend():
+    async def serve_frontend() -> FileResponse:
         return FileResponse(APP_ROOT / "static" / "index.html")
 
     # Adds static directory for frontend assets.

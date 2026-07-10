@@ -71,7 +71,7 @@ HighwayView
 ├── drivers  # Unified device driver interface implementations.
 │   ├── base.py  # DeviceDriver abstract interface.
 │   ├── factory.py  # DriverFactory for creating drivers.
-│   ├── highway_sdk.py  # HighwaySDKDriver for VMS vendors (pull/push/mixed modes).
+│   ├── highway_sdk.py  # HighwaySDKDriver for CMS vendors (pull/push/mixed modes).
 │   ├── protocol_adapter.py  # Adapter for legacy protocols.
 │   └── registry.py  # DriverRegistry for protocol mapping.
 ├── iot  # Core IoT platform components.

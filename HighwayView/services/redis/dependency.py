@@ -1,11 +1,11 @@
-from typing import AsyncGenerator
+from collections.abc import AsyncGenerator
 
 from redis.asyncio import Redis
 from starlette.requests import Request
 from taskiq import TaskiqDepends
 
 
-async def get_redis_pool(request: Request = TaskiqDepends()) -> AsyncGenerator[Redis, None]:  # pragma: no cover
+async def get_redis_pool(request: Request = TaskiqDepends()) -> AsyncGenerator[Redis]:  # pragma: no cover  # noqa: E501
     """
     Returns connection pool.
 

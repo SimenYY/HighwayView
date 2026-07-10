@@ -5,11 +5,11 @@ For TCP-based vendor protocols, use the drivers package instead.
 """
 
 from HighwayView.protocols.base import ProtocolAdapter, ProtocolRegistry
-from HighwayView.protocols.mqtt import MQTTAdapter
+from HighwayView.protocols.http import HTTPAdapter
 from HighwayView.protocols.modbus_tcp import ModbusTCPAdapter
+from HighwayView.protocols.mqtt import MQTTAdapter
 from HighwayView.protocols.tcp import TCPAdapter
 from HighwayView.protocols.udp import UDPAdapter
-from HighwayView.protocols.http import HTTPAdapter
 from HighwayView.protocols.websocket import WebSocketAdapter
 
 # Register generic protocol adapters

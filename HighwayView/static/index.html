@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/css/main.css?v=19">
+<link rel="stylesheet" href="/assets/css/main.css?v=27">
 <script>/* 防止主题闪烁 */ (function(){var t;try{t=localStorage.getItem('hwv-theme')}catch(e){}if(t)document.documentElement.setAttribute('data-theme',t)})();</script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
 </head>
@@ -31,10 +31,6 @@
     <div class="nav-item" data-page="devices" role="button" tabindex="0" title="设备管理">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
       设备管理
-    </div>
-    <div class="nav-item" data-page="points" role="button" tabindex="0" title="数据点位">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg>
-      数据点位
     </div>
 
     <div class="nav-section" aria-hidden="true">数据流转</div>
@@ -106,7 +102,11 @@
           <div class="stat-value" id="stat-devices">0</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label">在线设备</div>
+          <div class="stat-label">运行中</div>
+          <div class="stat-value" id="stat-running">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">通信在线</div>
           <div class="stat-value" id="stat-online">0</div>
         </div>
         <div class="stat-card">
@@ -121,28 +121,14 @@
             <canvas id="chart-device-status" aria-label="设备状态分布图" role="img"></canvas>
           </div>
         </div>
-        <div class="card chart-card">
-          <div class="card-header"><h3>驱动类型分布</h3></div>
-          <div class="card-body chart-body">
-            <canvas id="chart-device-types" aria-label="驱动类型分布图" role="img"></canvas>
-          </div>
-        </div>
-        <div class="card chart-card chart-card-wide">
-          <div class="card-header"><h3>最近告警</h3></div>
-          <div class="card-body chart-body">
-            <canvas id="chart-alerts" aria-label="最近告警趋势图" role="img"></canvas>
-          </div>
-        </div>
-      </div>
-      <div class="grid-2">
         <div class="card">
           <div class="card-header"><h3>最近设备日志</h3></div>
           <div class="card-body table-wrap" id="dashboard-device-logs"></div>
         </div>
-        <div class="card">
-          <div class="card-header"><h3>最近管道日志</h3></div>
-          <div class="card-body table-wrap" id="dashboard-pipeline-logs"></div>
-        </div>
+      </div>
+      <div class="card">
+        <div class="card-header"><h3>最近管道日志</h3></div>
+        <div class="card-body table-wrap" id="dashboard-pipeline-logs"></div>
       </div>
     </section>
 
@@ -174,7 +160,7 @@
           </div>
           <div class="device-stat-content">
             <div class="device-stat-value" id="stat-online">0</div>
-            <div class="device-stat-label">网络在线</div>
+            <div class="device-stat-label">通信在线</div>
           </div>
         </div>
         <div class="device-stat-card stat-alert">
@@ -192,22 +178,23 @@
         <div class="card-header">
           <h3>设备列表</h3>
           <div class="header-actions-group">
+            <div class="bulk-actions" id="bulk-actions">
+              <span class="bulk-count hint" id="bulk-count">勾选设备即可批量操作</span>
+              <button type="button" class="btn btn-sm btn-start" onclick="bulkStartDevices()" disabled>批量启动</button>
+              <button type="button" class="btn btn-sm btn-stop" onclick="bulkStopDevices()" disabled>批量停止</button>
+              <button type="button" class="btn btn-sm btn-danger" onclick="bulkDeleteDevices()" disabled>批量删除</button>
+            </div>
             <div class="device-filter-bar">
               <select class="form-select filter-select" id="device-status-filter" onchange="loadDevices()" aria-label="按状态筛选">
                 <option value="all">全部设备</option>
                 <option value="running">运行中</option>
                 <option value="stopped">已停止</option>
-                <option value="online">网络在线</option>
-                <option value="offline">网络离线</option>
+                <option value="online">通信在线</option>
+                <option value="offline">通信离线</option>
                 <option value="alert">异常 (运行但离线)</option>
               </select>
             </div>
-            <div class="bulk-actions hidden" id="bulk-actions">
-              <span class="bulk-count" id="bulk-count">0 已选</span>
-              <button type="button" class="btn btn-sm btn-start" onclick="bulkStartDevices()">批量启动</button>
-              <button type="button" class="btn btn-sm btn-stop" onclick="bulkStopDevices()">批量停止</button>
-              <button type="button" class="btn btn-sm btn-danger" onclick="bulkDeleteDevices()">批量删除</button>
-            </div>
+            <button type="button" class="btn btn-sm" id="btn-refresh-status" onclick="refreshAllStatus()" aria-label="刷新所有设备通信状态" title="检测所有设备的 IP 可达性和端口开放状态">刷新通信状态</button>
             <button type="button" class="btn btn-primary btn-sm" onclick="showCreateDevice()">+ 新建设备</button>
           </div>
         </div>
@@ -223,8 +210,8 @@
             <button type="button" class="btn btn-sm" onclick="backToDeviceList()">← 返回</button>
             <h3 id="device-detail-name">设备详情</h3>
             <span id="device-detail-status" class="badge">已停止</span>
-            <span id="device-detail-network" class="badge">网络离线</span>
-            <button type="button" class="btn-ping" onclick="pingDevice(currentDeviceId)" title="ping 一下检测网络" aria-label="检测设备网络">PING</button>
+            <span id="device-detail-network">通信状态</span>
+            <span class="th-nonrealtime" title="通信状态为手动刷新时的快照，非实时数据">非实时</span>
           </div>
         </div>
         <div class="card-body">
@@ -252,27 +239,13 @@
         <div class="card-header">
           <h3>数据点</h3>
           <div class="header-actions-group">
-            <span class="mono realtime-hint">实时更新</span>
-            <span class="ws-status" id="ws-status" aria-live="polite">已连接</span>
-            <span class="status-dot online pulse-animation" id="ws-dot" aria-hidden="true"></span>
+            <span class="ws-indicator" id="ws-indicator" aria-live="polite">
+              <span class="status-dot online pulse-animation" id="ws-dot" aria-hidden="true"></span>
+              <span class="ws-indicator-text" id="ws-status-text">实时</span>
+            </span>
           </div>
         </div>
         <div class="card-body table-wrap" id="device-data-points-table"></div>
-      </div>
-    </section>
-
-    <!-- Data Points (read-only, auto-discovered) -->
-    <section class="page" id="page-points" aria-label="数据点位">
-      <div class="card">
-        <div class="card-header">
-          <h3>数据点位</h3>
-          <div class="header-actions-group">
-            <select class="form-select filter-select" id="points-device-filter" onchange="loadPoints()" aria-label="按设备筛选">
-              <option value="">所有设备</option>
-            </select>
-          </div>
-        </div>
-        <div class="card-body table-wrap" id="points-table"></div>
       </div>
     </section>
 
@@ -377,15 +350,15 @@
 <div class="toast-container" id="toasts" role="status" aria-live="polite"></div>
 
 <!-- JS modules (order matters: utils first, then feature modules, then init) -->
-<script src="/assets/js/utils.js?v=19"></script>
-<script src="/assets/js/dashboard.js?v=19"></script>
-<script src="/assets/js/devices.js?v=19"></script>
-<script src="/assets/js/points.js?v=19"></script>
-<script src="/assets/js/pipelines.js?v=19"></script>
-<script src="/assets/js/plugins.js?v=19"></script>
-<script src="/assets/js/logs.js?v=19"></script>
-<script src="/assets/js/search.js?v=19"></script>
-<script src="/assets/js/navigation.js?v=19"></script>
-<script src="/assets/js/app.js?v=19"></script>
+<script src="/assets/js/utils.js?v=27"></script>
+<script src="/assets/js/dashboard.js?v=27"></script>
+<script src="/assets/js/devices.js?v=27"></script>
+<script src="/assets/js/points.js?v=27"></script>
+<script src="/assets/js/pipelines.js?v=27"></script>
+<script src="/assets/js/plugins.js?v=27"></script>
+<script src="/assets/js/logs.js?v=27"></script>
+<script src="/assets/js/search.js?v=27"></script>
+<script src="/assets/js/navigation.js?v=27"></script>
+<script src="/assets/js/app.js?v=27"></script>
 </body>
 </html>

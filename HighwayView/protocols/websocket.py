@@ -1,26 +1,30 @@
 """WebSocket protocol adapter for IoT devices."""
-from typing import Any
+
 import asyncio
+import contextlib
 import json
+from typing import Any
+
 import websockets
+
 from HighwayView.protocols.base import ProtocolAdapter
 
 
 class WebSocketAdapter(ProtocolAdapter):
     """WebSocket protocol adapter for real-time devices."""
 
-    def __init__(self):
-        self.websocket = None
-        self.config = None
+    def __init__(self) -> None:
+        self.websocket: Any | None = None
+        self.config: dict[str, Any] | None = None
         self.connected = False
-        self.receive_task = None
-        self.last_message = None
+        self.receive_task: asyncio.Task[None] | None = None
+        self.last_message: Any = None
 
     async def connect(self, config: dict[str, Any]) -> bool:
         """Connect to WebSocket device."""
         self.config = config
         url = config.get("url", "ws://localhost:8080")
-        
+
         try:
             self.websocket = await websockets.connect(url)
             self.connected = True
@@ -30,7 +34,7 @@ class WebSocketAdapter(ProtocolAdapter):
         except Exception:
             return False
 
-    async def _receive_loop(self):
+    async def _receive_loop(self) -> None:
         """Background task to receive messages."""
         try:
             while self.connected and self.websocket:
@@ -39,7 +43,7 @@ class WebSocketAdapter(ProtocolAdapter):
                     self.last_message = json.loads(message)
                 except json.JSONDecodeError:
                     self.last_message = message
-        except Exception:
+        except Exception:  # noqa: S110
             pass
 
     async def disconnect(self) -> None:
@@ -47,10 +51,8 @@ class WebSocketAdapter(ProtocolAdapter):
         self.connected = False
         if self.receive_task:
             self.receive_task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await self.receive_task
-            except asyncio.CancelledError:
-                pass
         if self.websocket:
             await self.websocket.close()
 
@@ -58,7 +60,7 @@ class WebSocketAdapter(ProtocolAdapter):
         """Read last received message."""
         timeout = point_config.get("timeout", 5.0)
         start = asyncio.get_event_loop().time()
-        
+
         # Wait for a new message
         while asyncio.get_event_loop().time() - start < timeout:
             if self.last_message is not None:
@@ -66,7 +68,7 @@ class WebSocketAdapter(ProtocolAdapter):
                 self.last_message = None
                 return msg
             await asyncio.sleep(0.1)
-        
+
         return None
 
     async def write(self, point_config: dict[str, Any], value: Any) -> bool:
@@ -79,7 +81,7 @@ class WebSocketAdapter(ProtocolAdapter):
                 message = json.dumps(value)
             else:
                 message = str(value)
-            
+
             await self.websocket.send(message)
             return True
         except Exception:

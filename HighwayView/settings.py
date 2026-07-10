@@ -1,11 +1,9 @@
-import os
 import enum
+import os
 from pathlib import Path
 from tempfile import gettempdir
-from typing import List, Optional
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
-
 from yarl import URL
 
 TEMP_DIR = Path(gettempdir())
@@ -51,9 +49,9 @@ class Settings(BaseSettings):
     # Variables for Redis
     redis_host: str = "localhost"
     redis_port: int = 6379
-    redis_user: Optional[str] = None
-    redis_pass: Optional[str] = None
-    redis_base: Optional[int] = None
+    redis_user: str | None = None
+    redis_pass: str | None = None
+    redis_base: int | None = None
 
     # Variables for RabbitMQ
     rabbit_host: str = "localhost"
@@ -71,9 +69,9 @@ class Settings(BaseSettings):
 
     # Grpc endpoint for opentelemetry.
     # E.G. http://localhost:4317
-    opentelemetry_endpoint: Optional[str] = None
+    opentelemetry_endpoint: str | None = None
 
-    kafka_bootstrap_servers: List[str] = ["localhost:9092"]
+    kafka_bootstrap_servers: list[str] = ["localhost:9092"]
     nats_hosts: list[str] = ["nats://localhost:4222"]
 
     @property

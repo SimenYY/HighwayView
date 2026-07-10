@@ -1,14 +1,13 @@
 from fastapi import APIRouter
 
-from HighwayView.db.models.users import (
-    UserCreate,  # type: ignore
-    UserRead,  # type: ignore
-    UserUpdate,  # type: ignore
-    api_users,  # type: ignore
-    auth_jwt,  # type: ignore
-    auth_cookie,  # type: ignore
+from HighwayView.db.models.users import (  # type: ignore
+    UserCreate,
+    UserRead,
+    UserUpdate,
+    api_users,
+    auth_cookie,
+    auth_jwt,
 )
-
 
 router = APIRouter()
 

@@ -1,6 +1,6 @@
 [project]
 name = "HighwayView"
-version = "0.2.0"
+version = "0.2.1"
 requires-python = ">=3.12,<4.0"
 description = ""
 authors = []
@@ -136,6 +136,13 @@ lint.ignore = [
     "ANN401",  # typing.Any are disallowed in `**kwargs
     "PLR0913", # Too many arguments for function call
     "D106",    # Missing docstring in public nested class
+    "D101",    # Missing docstring in public class
+    "D102",    # Missing docstring in public method
+    "D400",    # Missing trailing period in docstring
+    "N999",    # Invalid module name (HighwayView starts uppercase by design)
+    "RUF001",  # Ambiguous unicode character in string (Chinese fullwidth)
+    "RUF002",  # Ambiguous unicode character in docstring (Chinese fullwidth)
+    "RUF003",  # Ambiguous unicode character in comment (Chinese fullwidth)
 ]
 lint.mccabe = { max-complexity = 10 }
 exclude = ["HighwayView/db/migrations", ".venv/"]
@@ -145,6 +152,34 @@ line-length = 88
 "tests/*" = [
     "S101",    # Use of assert detected
     "PLC0415", # Import outside toplevel
+]
+"HighwayView/drivers/examples/*" = [
+    "T20",     # Print statements (example/demo code)
+    "ERA001",  # Commented-out code (demonstrates usage)
+    "PLC0415", # Lazy imports in examples
+    "SLF001",  # Private member access in examples
+]
+"HighwayView/iot/device_manager.py" = [
+    "PLC0415", # Lazy imports to avoid circular deps
+    "C901",    # Complex auto-discover method
+]
+"HighwayView/iot/task.py" = [
+    "PLC0415", # Lazy imports
+]
+"HighwayView/drivers/factory.py" = [
+    "PLC0415", # Lazy imports to avoid circular deps
+]
+"HighwayView/drivers/highway_sdk.py" = [
+    "PLC0415", # Lazy imports for optional highway_sdk
+]
+"HighwayView/web/api/ws/views.py" = [
+    "PLC0415", # Lazy imports in WebSocket handlers
+]
+"HighwayView/web/lifespan.py" = [
+    "PLC0415", # Lazy imports in lifespan
+]
+"HighwayView/__main__.py" = [
+    "PLC0415", # Conditional import for gunicorn runner
 ]
 
 [tool.ruff.lint.pydocstyle]

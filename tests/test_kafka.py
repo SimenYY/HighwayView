@@ -1,10 +1,12 @@
 import asyncio
 import uuid
 
+import pytest
 from aiokafka import AIOKafkaConsumer
 from fastapi import FastAPI
 from httpx import AsyncClient
 from starlette import status
+
 from HighwayView.settings import settings
 
 
@@ -28,7 +30,10 @@ async def test_message_publishing(
         topic_name,
         bootstrap_servers=settings.kafka_bootstrap_servers,
     )
-    await consumer.start()
+    try:
+        await consumer.start()
+    except Exception:
+        pytest.skip("Kafka broker not available")
     url = fastapi_app.url_path_for("send_kafka_message")
     response = await client.post(
         url,

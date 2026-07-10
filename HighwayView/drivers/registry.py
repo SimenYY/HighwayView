@@ -5,9 +5,9 @@ The new architecture uses highway_sdk's VendorRegistry directly.
 
 Usage:
     # Check if protocol is a highway_sdk driver
-    if DriverRegistry.has("vms_dianming"):
-        vendor = DriverRegistry.get_vendor("vms_dianming")  # "dianming"
-    
+    if DriverRegistry.has("cms_dianming"):
+        vendor = DriverRegistry.get_vendor("cms_dianming")  # "dianming"
+
     # List all registered drivers
     for proto_type, vendor in DriverRegistry.list():
         print(f"{proto_type}: {vendor}")
@@ -20,13 +20,13 @@ import logging
 logger = logging.getLogger(__name__)
 
 # Protocol type → vendor name mapping
-# e.g., "vms_dianming" → "dianming"
+# e.g., "cms_dianming" → "dianming"
 _DRIVER_MAP: dict[str, str] = {}
 
 
 class DriverRegistry:
     """Registry of highway_sdk vendor drivers by protocol_type.
-    
+
     This registry maps platform protocol types to highway_sdk vendor names.
     The actual device classes are managed by highway_sdk's VendorRegistry.
     """
@@ -36,13 +36,11 @@ class DriverRegistry:
         """Register a driver.
 
         Args:
-            protocol_type: Unique identifier (e.g. "vms_dianming").
+            protocol_type: Unique identifier (e.g. "cms_dianming").
             vendor: Vendor name in highway_sdk (e.g. "dianming").
         """
         _DRIVER_MAP[protocol_type] = vendor
-        logger.debug(
-            "Registered driver: %s → %s", protocol_type, vendor
-        )
+        logger.debug("Registered driver: %s → %s", protocol_type, vendor)
 
     @classmethod
     def get_vendor(cls, protocol_type: str) -> str | None:
@@ -68,15 +66,15 @@ class DriverRegistry:
         return protocol_type in _DRIVER_MAP
 
 
-# Register all highway_sdk VMS drivers
+# Register all highway_sdk CMS drivers
 def _register_builtin_drivers() -> None:
     """Register built-in highway_sdk drivers."""
     drivers = [
-        ("vms_dianming", "dianming"),
-        ("vms_fenghai", "fenghai"),
-        ("vms_sansi", "sansi"),
-        ("vms_nova", "nova"),
-        ("vms_xianke", "xianke"),
+        ("cms_dianming", "dianming"),
+        ("cms_fenghai", "fenghai"),
+        ("cms_sansi", "sansi"),
+        ("cms_nova", "nova"),
+        ("cms_xianke", "xianke"),
     ]
     for protocol_type, vendor in drivers:
         DriverRegistry.register(protocol_type, vendor)

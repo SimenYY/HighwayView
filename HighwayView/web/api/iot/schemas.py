@@ -9,7 +9,7 @@ Refactored per first-principles review:
 """
 
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -20,7 +20,7 @@ from HighwayView.db.models.iot import DeviceStatus, ProtocolType
 class DeviceCreate(BaseModel):
     name: str = Field(..., description="Device name")
     protocol_type: ProtocolType = Field(..., description="Protocol/interface type")
-    config: dict = Field(
+    config: dict[str, Any] = Field(
         default_factory=dict, description="Connection config {host, port, ...}"
     )
     poll_interval: int = Field(5, description="Polling interval in seconds")
@@ -31,23 +31,23 @@ class DeviceResponse(BaseModel):
     id: str
     name: str
     protocol_type: ProtocolType
-    config: dict
+    config: dict[str, Any]
     status: DeviceStatus
     poll_interval: int
     enabled: bool
     reachable: bool = True
     driver_running: bool = False
-    last_seen: Optional[datetime]
+    last_seen: datetime | None
     created_at: datetime
 
     model_config = {"from_attributes": True}
 
 
 class DeviceUpdate(BaseModel):
-    name: Optional[str] = None
-    config: Optional[dict] = None
-    poll_interval: Optional[int] = None
-    enabled: Optional[bool] = None
+    name: str | None = None
+    config: dict[str, Any] | None = None
+    poll_interval: int | None = None
+    enabled: bool | None = None
 
 
 class DeviceWrite(BaseModel):
@@ -63,9 +63,9 @@ class DataPointResponse(BaseModel):
     address: str
     data_type: str
     unit: str
-    value: Optional[float]
-    raw_value: Optional[str]
-    updated_at: Optional[datetime]
+    value: float | None
+    raw_value: str | None
+    updated_at: datetime | None
 
     model_config = {"from_attributes": True}
 
@@ -73,21 +73,39 @@ class DataPointResponse(BaseModel):
 # Pipeline schemas
 class PipelineCreate(BaseModel):
     name: str = Field(..., description="Pipeline name")
-    source_device_id: Optional[str] = Field(
+    source_device_id: str | None = Field(
         None, description="Source device ID (None for all devices)"
     )
-    action: dict = Field(
+    action: dict[str, Any] = Field(
         ...,
-        description='Action config, e.g. {"type":"forward_mqtt","broker":"...","topic_prefix":"..."}',
+        description=(
+            'Action config, e.g. {"type":"forward_mqtt",'
+            '"broker":"...","port":1883,"topic":"..."}'
+        ),
     )
     enabled: bool = Field(True, description="Whether pipeline is enabled")
+
+
+class PipelineUpdate(BaseModel):
+    name: str | None = Field(None, description="Pipeline name")
+    source_device_id: str | None = Field(
+        None, description="Source device ID (None for all devices)"
+    )
+    action: dict[str, Any] | None = Field(
+        None,
+        description=(
+            'Action config, e.g. {"type":"forward_mqtt",'
+            '"broker":"...","port":1883,"topic":"..."}'
+        ),
+    )
+    enabled: bool | None = Field(None, description="Whether pipeline is enabled")
 
 
 class PipelineResponse(BaseModel):
     id: str
     name: str
-    source_device_id: Optional[str]
-    action: dict
+    source_device_id: str | None
+    action: dict[str, Any]
     enabled: bool
     created_at: datetime
 
@@ -101,7 +119,7 @@ class DeviceLogResponse(BaseModel):
     event_type: str
     direction: str
     level: str
-    payload: Optional[str]
+    payload: str | None
     created_at: datetime
 
     model_config = {"from_attributes": True}
@@ -109,12 +127,12 @@ class DeviceLogResponse(BaseModel):
 
 class PipelineLogResponse(BaseModel):
     id: str
-    pipeline_id: Optional[str]
-    device_id: Optional[str]
-    input_data: Optional[str]
-    output_data: Optional[str]
+    pipeline_id: str | None
+    device_id: str | None
+    input_data: str | None
+    output_data: str | None
     status: str
-    error_msg: Optional[str]
+    error_msg: str | None
     created_at: datetime
 
     model_config = {"from_attributes": True}

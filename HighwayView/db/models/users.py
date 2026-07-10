@@ -6,7 +6,6 @@ from fastapi_users import BaseUserManager, FastAPIUsers, UUIDIDMixin, schemas
 from fastapi_users.authentication import (
     AuthenticationBackend,
     BearerTransport,
-
     CookieTransport,
     JWTStrategy,
 )
@@ -36,11 +35,14 @@ class UserUpdate(schemas.BaseUserUpdate):
 
 class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
     """Manages a user session and its tokens."""
+
     reset_password_token_secret = settings.users_secret
     verification_token_secret = settings.users_secret
 
 
-async def get_user_db(session: AsyncSession = Depends(get_db_session)) -> SQLAlchemyUserDatabase:
+async def get_user_db(
+    session: AsyncSession = Depends(get_db_session),
+) -> SQLAlchemyUserDatabase:
     """
     Yield a SQLAlchemyUserDatabase instance.
 
@@ -50,7 +52,9 @@ async def get_user_db(session: AsyncSession = Depends(get_db_session)) -> SQLAlc
     yield SQLAlchemyUserDatabase(session, User)
 
 
-async def get_user_manager(user_db: SQLAlchemyUserDatabase = Depends(get_user_db)) -> UserManager:
+async def get_user_manager(
+    user_db: SQLAlchemyUserDatabase = Depends(get_user_db),
+) -> UserManager:
     """
     Yield a UserManager instance.
 

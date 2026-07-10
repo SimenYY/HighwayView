@@ -1,15 +1,18 @@
 """HTTP protocol adapter for IoT devices."""
+
 from typing import Any
+
 import httpx
+
 from HighwayView.protocols.base import ProtocolAdapter
 
 
 class HTTPAdapter(ProtocolAdapter):
     """HTTP protocol adapter for REST API devices."""
 
-    def __init__(self):
-        self.client = None
-        self.config = None
+    def __init__(self) -> None:
+        self.client: httpx.AsyncClient | None = None
+        self.config: dict[str, Any] | None = None
         self.connected = False
 
     async def connect(self, config: dict[str, Any]) -> bool:
@@ -17,7 +20,7 @@ class HTTPAdapter(ProtocolAdapter):
         self.config = config
         base_url = config.get("base_url", "http://localhost")
         timeout = config.get("timeout", 10.0)
-        
+
         try:
             self.client = httpx.AsyncClient(base_url=base_url, timeout=timeout)
             # Test connection with a simple request
@@ -41,7 +44,7 @@ class HTTPAdapter(ProtocolAdapter):
         endpoint = point_config.get("endpoint", "/")
         method = point_config.get("method", "GET").upper()
         params = point_config.get("params", {})
-        
+
         try:
             if method == "GET":
                 response = await self.client.get(endpoint, params=params)
@@ -49,7 +52,7 @@ class HTTPAdapter(ProtocolAdapter):
                 response = await self.client.post(endpoint, json=params)
             else:
                 return None
-            
+
             if response.status_code == 200:
                 return response.json()
             return None
@@ -63,7 +66,7 @@ class HTTPAdapter(ProtocolAdapter):
 
         endpoint = point_config.get("endpoint", "/")
         method = point_config.get("method", "POST").upper()
-        
+
         try:
             if method == "POST":
                 response = await self.client.post(endpoint, json=value)
@@ -71,7 +74,7 @@ class HTTPAdapter(ProtocolAdapter):
                 response = await self.client.put(endpoint, json=value)
             else:
                 return False
-            
+
             return response.status_code < 400
         except Exception:
             return False

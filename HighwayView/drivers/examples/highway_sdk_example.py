@@ -6,16 +6,17 @@
 import asyncio
 from typing import Any
 
+from HighwayView.db.models.iot import DeviceStatus
 from HighwayView.drivers.highway_sdk import HighwaySDKDriver
 
 
-async def example_pull_mode():
-    """示例：拉模式设备（如电明 VMS）。
+async def example_pull_mode() -> None:
+    """示例：拉模式设备（如电明 CMS）。
 
     拉模式设备特点：
     - 平台主动调用 device.get_xxx() 获取数据
     - 设备被动响应请求
-    - 大多数 VMS 设备都是这种模式
+    - 大多数 CMS 设备都是这种模式
     """
     print("\n=== 拉模式示例 ===")
 
@@ -57,7 +58,7 @@ async def example_pull_mode():
         print("✗ 连接失败")
 
 
-async def example_push_mode():
+async def example_push_mode() -> None:
     """示例：推模式设备。
 
     推模式设备特点：
@@ -76,14 +77,14 @@ async def example_push_mode():
     )
 
     # 设置数据回调（在连接前设置）
-    def on_data_received(data: dict[str, Any]):
+    def on_data_received(data: dict[str, Any]) -> None:
         print(f"  收到设备推送数据: {data}")
 
     driver.set_data_callback(on_data_received)
 
     # 连接设备
     if await driver.connect():
-        print(f"✓ 设备已连接")
+        print("✓ 设备已连接")
         print(f"  模式: {'推模式' if driver.push_mode else '拉模式'}")
 
         if driver.push_mode:
@@ -102,7 +103,7 @@ async def example_push_mode():
         print("✗ 连接失败")
 
 
-async def example_device_task_integration():
+async def example_device_task_integration() -> None:
     """示例：与 DeviceTask 集成。
 
     展示如何在 DeviceTask 中使用 HighwaySDKDriver。
@@ -143,17 +144,17 @@ async def example_device_task_integration():
     print("✓ 设备任务已停止")
 
 
-def on_status_change(device_id: str, status: str):
+async def on_status_change(device_id: str, status: DeviceStatus) -> None:
     """状态变化回调。"""
     print(f"  设备 {device_id} 状态变化: {status}")
 
 
-def on_device_data(device_id: str, data: dict[str, Any]):
+async def on_device_data(device_id: str, data: dict[str, Any]) -> None:
     """设备数据回调。"""
     print(f"  设备 {device_id} 数据: {data}")
 
 
-async def example_vendor_discovery():
+async def example_vendor_discovery() -> None:
     """示例：厂商发现。
 
     展示如何动态发现可用的厂商和设备类型。
@@ -180,7 +181,7 @@ async def example_vendor_discovery():
         print(f"    支持的方法: {methods}")
 
 
-async def main():
+async def main() -> None:
     """运行所有示例。"""
     print("=" * 60)
     print("HighwaySDK 集成示例")

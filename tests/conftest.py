@@ -1,36 +1,32 @@
 import asyncio
 import uuid
-from typing import Any, AsyncGenerator
+from collections.abc import AsyncGenerator
+from typing import Any
 from unittest.mock import Mock
 
 import pytest
-from fastapi import FastAPI
-from httpx import AsyncClient, ASGITransport
-from redis.asyncio import ConnectionPool
-from HighwayView.services.redis.dependency import get_redis_pool
 from aio_pika import Channel
 from aio_pika.abc import AbstractExchange, AbstractQueue
 from aio_pika.pool import Pool
-from HighwayView.services.rabbit.dependencies import get_rmq_channel_pool
-from HighwayView.services.rabbit.lifespan import init_rabbit, shutdown_rabbit
 from aiokafka import AIOKafkaProducer
-from HighwayView.services.kafka.dependencies import get_kafka_producer
-from HighwayView.services.kafka.lifespan import init_kafka, shutdown_kafka
+from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
 from nats.aio.client import Client
-from HighwayView.services.nats.dependencies import get_nats
-from HighwayView.services.nats.lifespan import init_nats, shutdown_nats
-
-from HighwayView.settings import settings
-from HighwayView.web.application import get_app
+from redis.asyncio import ConnectionPool
 from sqlalchemy.ext.asyncio import (
-    AsyncConnection,
     AsyncEngine,
     AsyncSession,
     async_sessionmaker,
     create_async_engine,
 )
+
 from HighwayView.db.dependencies import get_db_session
 from HighwayView.db.utils import create_database, drop_database
+from HighwayView.services.kafka.lifespan import init_kafka, shutdown_kafka
+from HighwayView.services.nats.lifespan import init_nats, shutdown_nats
+from HighwayView.services.rabbit.lifespan import init_rabbit, shutdown_rabbit
+from HighwayView.settings import settings
+from HighwayView.web.application import get_app
 
 
 @pytest.fixture(scope="session")
@@ -44,7 +40,7 @@ def anyio_backend() -> str:
 
 
 @pytest.fixture(scope="session")
-async def _engine(anyio_backend: Any) -> AsyncGenerator[AsyncEngine, None]:
+async def _engine(anyio_backend: Any) -> AsyncGenerator[AsyncEngine]:
     """
     Create engine and databases.
 
@@ -71,7 +67,7 @@ async def _engine(anyio_backend: Any) -> AsyncGenerator[AsyncEngine, None]:
 @pytest.fixture
 async def dbsession(
     _engine: AsyncEngine,
-) -> AsyncGenerator[AsyncSession, None]:
+) -> AsyncGenerator[AsyncSession]:
     """
     Get session to database.
 
@@ -99,14 +95,17 @@ async def dbsession(
 
 
 @pytest.fixture
-async def test_rmq_pool() -> AsyncGenerator[Channel, None]:
+async def test_rmq_pool() -> AsyncGenerator[Channel]:
     """
     Create rabbitMQ pool.
 
     :yield: channel pool.
     """
     app_mock = Mock()
-    init_rabbit(app_mock)
+    try:
+        await init_rabbit(app_mock)
+    except Exception:
+        pytest.skip("RabbitMQ broker not available")
     yield app_mock.state.rmq_channel_pool
     await shutdown_rabbit(app_mock)
 
@@ -135,7 +134,7 @@ async def test_routing_key() -> str:
 async def test_exchange(
     test_exchange_name: str,
     test_rmq_pool: Pool[Channel],
-) -> AsyncGenerator[AbstractExchange, None]:
+) -> AsyncGenerator[AbstractExchange]:
     """
     Creates test exchange.
 
@@ -158,7 +157,7 @@ async def test_queue(
     test_exchange: AbstractExchange,
     test_rmq_pool: Pool[Channel],
     test_routing_key: str,
-) -> AsyncGenerator[AbstractQueue, None]:
+) -> AsyncGenerator[AbstractQueue]:
     """
     Creates queue connected to exchange.
 
@@ -179,29 +178,35 @@ async def test_queue(
 
 
 @pytest.fixture
-async def test_kafka_producer() -> AsyncGenerator[AIOKafkaProducer, None]:
+async def test_kafka_producer() -> AsyncGenerator[AIOKafkaProducer]:
     """
     Creates kafka's producer.
 
     :yields: kafka's producer.
     """
     app_mock = Mock()
-    await init_kafka(app_mock)
+    try:
+        await init_kafka(app_mock)
+    except Exception:
+        pytest.skip("Kafka broker not available")
     yield app_mock.state.kafka_producer
     await shutdown_kafka(app_mock)
 
 
 @pytest.fixture
-async def test_nats() -> AsyncGenerator[Client, None]:
+async def test_nats() -> AsyncGenerator[Client]:
     """Creat test nats client."""
     app_mock = Mock()
-    await init_nats(app_mock)
+    try:
+        await init_nats(app_mock)
+    except Exception:
+        pytest.skip("NATS broker not available")
     yield app_mock.state.nats
     await shutdown_nats(app_mock)
 
 
 @pytest.fixture
-async def test_redis_pool() -> AsyncGenerator[ConnectionPool, None]:
+async def test_redis_pool() -> AsyncGenerator[ConnectionPool]:
     """
     Get instance of a fake redis.
 
@@ -238,13 +243,13 @@ def fastapi_app(
     application.state.device_manager = mock_manager
 
     # 中间件可选 - 不强制依赖 Redis/RabbitMQ/Kafka/NATS
-    return application  # noqa: RET504
+    return application
 
 
 @pytest.fixture
 async def client(
     fastapi_app: FastAPI, anyio_backend: Any
-) -> AsyncGenerator[AsyncClient, None]:
+) -> AsyncGenerator[AsyncClient]:
     """
     Fixture that creates client for requesting server.
 

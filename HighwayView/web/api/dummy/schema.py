@@ -1,6 +1,4 @@
-from pydantic import BaseModel
-
-from pydantic import ConfigDict
+from pydantic import BaseModel, ConfigDict
 
 
 class DummyModelDTO(BaseModel):
@@ -9,6 +7,7 @@ class DummyModelDTO(BaseModel):
 
     It returned when accessing dummy models from the API.
     """
+
     id: int
     name: str
 

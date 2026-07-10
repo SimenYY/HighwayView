@@ -8,11 +8,10 @@ Refactored per first-principles review:
 - Logs support filtering by device_id, level, time range
 """
 
-import asyncio
 from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -30,45 +29,46 @@ from HighwayView.web.api.iot.schemas import (
     DataPointResponse,
     DeviceCreate,
     DeviceLogResponse,
-    DeviceResponse,
     DeviceUpdate,
     DeviceWrite,
     InterfaceInfo,
     PipelineCreate,
     PipelineLogResponse,
     PipelineResponse,
+    PipelineUpdate,
 )
 
 router = APIRouter()
 
+# Chinese labels for collection tasks (老奶奶也能看懂)
+# Maps internal get_* method suffixes to user-facing Chinese names
+TASK_LABELS: dict[str, str] = {
+    "brightness": "亮度及控制方式",
+    "play_item": "当前播放项",
+    "play_list": "当前播放表",
+    "screen_size": "屏幕尺寸",
+}
 
-async def _ping_device(config: dict) -> bool:
-    """Ping device to check network reachability."""
+
+async def _ping_device(config: dict[str, Any]) -> tuple[bool, bool]:
+    """Check device reachability via TCP connection to host:port.
+
+    Returns (ip_reachable, port_open).
+    """
+    from HighwayView.iot.device_manager import _probe_reachability  # noqa: PLC0415
+
     host = config.get("host")
+    port = config.get("port", 5000)
     if not host:
-        return False
-    try:
-        proc = await asyncio.create_subprocess_exec(
-            "ping",
-            "-n",
-            "1",
-            "-w",
-            "1000",
-            host,
-            stdout=asyncio.subprocess.DEVNULL,
-            stderr=asyncio.subprocess.DEVNULL,
-        )
-        await asyncio.wait_for(proc.wait(), timeout=2)
-        return proc.returncode == 0
-    except (asyncio.TimeoutError, Exception):
-        return False
+        return (False, False)
+    return await _probe_reachability(host, port)
 
 
 async def _enrich_device_response(
     device: Device, device_manager: DeviceManager
-) -> dict:
+) -> dict[str, Any]:
     """Convert device to response dict with runtime driver_running status."""
-    data = {
+    return {
         "id": device.id,
         "name": device.name,
         "protocol_type": device.protocol_type,
@@ -77,11 +77,11 @@ async def _enrich_device_response(
         "poll_interval": device.poll_interval,
         "enabled": device.enabled,
         "reachable": device.reachable,
+        "ip_reachable": device.ip_reachable,
         "driver_running": device.id in device_manager.tasks,
         "last_seen": device.last_seen,
         "created_at": device.created_at,
     }
-    return data
 
 
 # Device control endpoints
@@ -90,7 +90,7 @@ async def start_device(
     device_id: str,
     request: Request,
     session: AsyncSession = Depends(get_db_session),
-):
+) -> dict[str, Any]:
     """Start data collection for a device."""
     device = await session.get(Device, device_id)
     if not device:
@@ -105,7 +105,7 @@ async def start_device(
 async def stop_device(
     device_id: str,
     request: Request,
-):
+) -> dict[str, Any]:
     """Stop data collection for a device."""
     device_manager: DeviceManager = request.app.state.device_manager
     await device_manager.stop_device(device_id)
@@ -117,7 +117,7 @@ async def write_device(
     device_id: str,
     data: DeviceWrite,
     request: Request,
-):
+) -> dict[str, Any]:
     """Write a value to a device data point."""
     device_manager: DeviceManager = request.app.state.device_manager
     success = await device_manager.write(device_id, data.point_address, data.value)
@@ -131,7 +131,7 @@ async def write_device(
 async def list_devices(
     request: Request,
     session: AsyncSession = Depends(get_db_session),
-) -> list[dict]:
+) -> list[dict[str, Any]]:
     """List all devices with runtime driver status."""
     result = await session.execute(select(Device))
     devices = list(result.scalars().all())
@@ -144,8 +144,12 @@ async def create_device(
     data: DeviceCreate,
     request: Request,
     session: AsyncSession = Depends(get_db_session),
-) -> dict:
+) -> dict[str, Any]:
     """Create a new device. Points are auto-discovered on start."""
+    # Uniqueness check (ponytail: API-level guard, no migration needed)
+    existing = await session.execute(select(Device).where(Device.name == data.name))
+    if existing.scalars().first():
+        raise HTTPException(status_code=409, detail="设备名称已存在")
     device = Device(**data.model_dump())
     session.add(device)
     await session.commit()
@@ -159,7 +163,7 @@ async def get_device(
     device_id: str,
     request: Request,
     session: AsyncSession = Depends(get_db_session),
-) -> dict:
+) -> dict[str, Any]:
     """Get a device by ID."""
     device = await session.get(Device, device_id)
     if not device:
@@ -174,16 +178,40 @@ async def update_device(
     data: DeviceUpdate,
     request: Request,
     session: AsyncSession = Depends(get_db_session),
-) -> dict:
-    """Update a device."""
+) -> dict[str, Any]:
+    """Update a device.
+
+    If the device is running, it is restarted so poll_interval / config / tasks
+    changes take effect immediately (they are snapshots taken at start time).
+    """
     device = await session.get(Device, device_id)
     if not device:
         raise HTTPException(status_code=404, detail="Device not found")
+
+    # Uniqueness check (exclude self)
+    if data.name and data.name != device.name:
+        dup = await session.execute(
+            select(Device).where(Device.name == data.name, Device.id != device_id)
+        )
+        if dup.scalars().first():
+            raise HTTPException(status_code=409, detail="设备名称已存在")
+
+    device_manager: DeviceManager = request.app.state.device_manager
+    was_running = device_id in device_manager.tasks
+
+    # Stop first so the running task releases the connection / driver snapshot.
+    if was_running:
+        await device_manager.stop_device(device_id)
+
     for key, value in data.model_dump(exclude_unset=True).items():
         setattr(device, key, value)
     await session.commit()
     await session.refresh(device)
-    device_manager: DeviceManager = request.app.state.device_manager
+
+    # Restart only if it was running and is still enabled.
+    if was_running and device.enabled:
+        await device_manager.start_device(device_id)
+
     return await _enrich_device_response(device, device_manager)
 
 
@@ -192,17 +220,39 @@ async def ping_device(
     device_id: str,
     request: Request,
     session: AsyncSession = Depends(get_db_session),
-) -> dict:
-    """Ping device to check network reachability."""
+) -> dict[str, Any]:
+    """Ping device to check network reachability (IP + port)."""
     device = await session.get(Device, device_id)
     if not device:
         raise HTTPException(status_code=404, detail="Device not found")
 
-    reachable = await _ping_device(device.config)
-    device.reachable = reachable
+    ip_reachable, port_open = await _ping_device(device.config)
+    device.ip_reachable = ip_reachable
+    device.reachable = port_open
     await session.commit()
 
-    return {"device_id": device_id, "reachable": reachable}
+    return {
+        "device_id": device_id,
+        "ip_reachable": ip_reachable,
+        "port_open": port_open,
+    }
+
+
+@router.post("/devices/refresh-status")
+async def refresh_all_status(request: Request) -> dict[str, Any]:
+    """Refresh communication status (IP + port) for ALL devices on demand.
+
+    Called by the "刷新通信状态" button in the device list header.
+    Performs bounded-parallel TCP connect checks and updates DB.
+    """
+    device_manager: DeviceManager = request.app.state.device_manager
+    results = await device_manager.refresh_all_reachability()
+    online = sum(1 for r in results if r["ip_reachable"] and r["port_open"])
+    return {
+        "total": len(results),
+        "online": online,
+        "results": results,
+    }
 
 
 @router.delete("/devices/{device_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -259,6 +309,51 @@ async def create_pipeline(
     await session.commit()
     await session.refresh(pipeline)
     return pipeline
+
+
+@router.put("/pipelines/{pipeline_id}", response_model=PipelineResponse)
+async def update_pipeline(
+    pipeline_id: str,
+    data: PipelineUpdate,
+    session: AsyncSession = Depends(get_db_session),
+) -> Pipeline:
+    """Update a pipeline."""
+    pipeline = await session.get(Pipeline, pipeline_id)
+    if not pipeline:
+        raise HTTPException(status_code=404, detail="Pipeline not found")
+    for key, value in data.model_dump(exclude_unset=True).items():
+        setattr(pipeline, key, value)
+    await session.commit()
+    await session.refresh(pipeline)
+    return pipeline
+
+
+@router.post("/pipelines/{pipeline_id}/start")
+async def start_pipeline(
+    pipeline_id: str,
+    session: AsyncSession = Depends(get_db_session),
+) -> dict[str, Any]:
+    """Enable a pipeline (start forwarding)."""
+    pipeline = await session.get(Pipeline, pipeline_id)
+    if not pipeline:
+        raise HTTPException(status_code=404, detail="Pipeline not found")
+    pipeline.enabled = True
+    await session.commit()
+    return {"status": "started", "pipeline_id": pipeline_id}
+
+
+@router.post("/pipelines/{pipeline_id}/stop")
+async def stop_pipeline(
+    pipeline_id: str,
+    session: AsyncSession = Depends(get_db_session),
+) -> dict[str, Any]:
+    """Disable a pipeline (stop forwarding)."""
+    pipeline = await session.get(Pipeline, pipeline_id)
+    if not pipeline:
+        raise HTTPException(status_code=404, detail="Pipeline not found")
+    pipeline.enabled = False
+    await session.commit()
+    return {"status": "stopped", "pipeline_id": pipeline_id}
 
 
 @router.delete("/pipelines/{pipeline_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -328,18 +423,20 @@ async def list_interfaces() -> list[dict[str, Any]]:
 
     # Highway SDK vendor interfaces (complete implementations)
     try:
-        from HighwayView.drivers.registry import DriverRegistry
+        from HighwayView.drivers.registry import DriverRegistry  # noqa: PLC0415
 
         for protocol_type, vendor in DriverRegistry.list():
             try:
-                from highway_sdk.vendors.registry import registry as sdk_registry
+                from highway_sdk.vendors.registry import (  # noqa: PLC0415
+                    registry as sdk_registry,
+                )
 
                 meta = sdk_registry.get(vendor)
-                # Discover data points by scanning device class methods
+                # Discover collection tasks by scanning device class methods
                 data_points = []
                 device_cls = meta.device_class
                 if isinstance(device_cls, str):
-                    import importlib
+                    import importlib  # noqa: PLC0415
 
                     module_path, class_name = device_cls.rsplit(".", 1)
                     module = importlib.import_module(module_path)
@@ -351,7 +448,11 @@ async def list_interfaces() -> list[dict[str, Any]]:
                         if callable(attr):
                             point_name = name[4:]  # strip "get_"
                             data_points.append(
-                                {"name": point_name, "address": point_name}
+                                {
+                                    "name": point_name,
+                                    "address": point_name,
+                                    "label": TASK_LABELS.get(point_name, point_name),
+                                }
                             )
 
                 # Config example with sensible defaults
@@ -373,7 +474,7 @@ async def list_interfaces() -> list[dict[str, Any]]:
                     }
                 )
             except Exception as e:
-                from loguru import logger as _logger
+                from loguru import logger as _logger  # noqa: PLC0415
 
                 _logger.warning("Failed to load highway_sdk vendor '{}': {}", vendor, e)
     except ImportError:
@@ -381,10 +482,8 @@ async def list_interfaces() -> list[dict[str, Any]]:
 
     # Legacy protocol interfaces (transport-only, need manual point config)
     for name in ProtocolRegistry.list_protocols():
-        if name == "udp":
-            transport = "udp"
-        else:
-            transport = "tcp"  # mqtt, http, websocket, modbus_tcp all over TCP
+        # mqtt, http, websocket, modbus_tcp all over TCP; only udp uses UDP
+        transport = "udp" if name == "udp" else "tcp"
 
         result.append(
             {

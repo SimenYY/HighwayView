@@ -1,4 +1,5 @@
 """TCP protocol adapter."""
+
 import asyncio
 import json
 from typing import Any
@@ -9,10 +10,10 @@ from HighwayView.protocols.base import ProtocolAdapter
 class TCPAdapter(ProtocolAdapter):
     """TCP protocol adapter for custom devices."""
 
-    def __init__(self):
-        self.reader = None
-        self.writer = None
-        self.config = None
+    def __init__(self) -> None:
+        self.reader: asyncio.StreamReader | None = None
+        self.writer: asyncio.StreamWriter | None = None
+        self.config: dict[str, Any] | None = None
         self.connected = False
 
     async def connect(self, config: dict[str, Any]) -> bool:
@@ -53,7 +54,7 @@ class TCPAdapter(ProtocolAdapter):
                 return json.loads(text)
             except json.JSONDecodeError:
                 return text
-        except asyncio.TimeoutError:
+        except TimeoutError:
             return None
         except Exception:
             return None

@@ -571,26 +571,50 @@ body::before {
   gap: 8px;
 }
 
+/* PING一下按钮 - 卡通活泼风格 */
 .btn-ping {
-  background: transparent;
-  border: 1px solid var(--border);
-  color: var(--text-2);
-  padding: 3px 10px;
-  font-size: 9px;
+  background: linear-gradient(135deg, #ff6b9d 0%, #feca57 100%);
+  border: none;
+  color: #fff;
+  padding: 4px 12px;
+  font-size: 11px;
   font-family: var(--mono);
-  font-weight: 600;
-  border-radius: 3px;
+  font-weight: 700;
+  border-radius: 12px;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
   text-transform: uppercase;
-  letter-spacing: 1px;
+  letter-spacing: 0.5px;
+  box-shadow: 0 2px 8px rgba(255, 107, 157, 0.3);
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-ping::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0;
+  height: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.3);
+  transform: translate(-50%, -50%);
+  transition: width 0.4s, height 0.4s;
 }
 
 .btn-ping:hover {
-  border-color: var(--cyan);
-  color: var(--cyan);
-  background: var(--cyan-dim);
-  box-shadow: 0 0 8px var(--cyan-dim);
+  transform: translateY(-2px) rotate(-3deg) scale(1.08);
+  box-shadow: 0 6px 16px rgba(255, 107, 157, 0.4);
+}
+
+.btn-ping:hover::before {
+  width: 60px;
+  height: 60px;
+}
+
+.btn-ping:active {
+  transform: translateY(0) rotate(0) scale(0.95);
 }
 
 /* 操作按钮容器 */
@@ -695,16 +719,17 @@ body::before {
    ════════════════════════════════════════════════════════════════════════════ */
 .dashboard-charts {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 2fr 3fr;
   gap: 16px;
-  margin-bottom: 24px;
+  margin-bottom: 16px;
 }
 .chart-card { overflow: visible; }
 .chart-card-wide { grid-column: 1 / -1; }
 .chart-body {
   position: relative;
-  padding: 16px 20px 12px;
-  min-height: 220px;
+  padding: 8px 16px 4px;
+  min-height: 140px;
+  max-height: 180px;
 }
 .chart-body canvas { width: 100% !important; }
 
@@ -913,6 +938,18 @@ th.sort-arrow.active { opacity: 1; color: var(--accent); }
   color: var(--accent);
   text-transform: uppercase;
   letter-spacing: 1px;
+}
+
+.bulk-count.hint {
+  color: var(--text-2);
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.bulk-actions button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 /* ════════════════════════════════════════════════════════════════════════════
@@ -1126,6 +1163,69 @@ td .device-name::before {
   border-color: var(--danger);
   box-shadow: 0 0 8px var(--danger-dim), inset 0 0 8px var(--danger-dim);
 }
+
+/* 通信状态 - 一行显示 IP可达 | 端口开放 */
+.comm-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--mono);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.comm-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: inline-block;
+}
+.comm-dot.on {
+  background: var(--accent);
+  box-shadow: 0 0 6px var(--accent);
+}
+.comm-dot.off {
+  background: var(--text-3);
+}
+.comm-text.on {
+  color: var(--accent);
+}
+.comm-text.off {
+  color: var(--text-3);
+}
+.comm-sep {
+  color: var(--text-3);
+  margin: 0 2px;
+  opacity: 0.6;
+}
+
+/* "非实时" 提示标签 — 醒目的橙色小徽章 */
+.th-nonrealtime {
+  display: inline-block;
+  font-size: 9px;
+  font-weight: 600;
+  color: #f0a020;
+  background: rgba(240, 160, 32, 0.12);
+  border: 1px solid rgba(240, 160, 32, 0.4);
+  border-radius: 3px;
+  padding: 1px 5px;
+  margin-left: 4px;
+  vertical-align: middle;
+  cursor: help;
+  letter-spacing: 0.3px;
+}
+
+/* 数据点实时状态指示器（圆点+文字） */
+.ws-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-family: var(--mono);
+}
+.ws-indicator-text.connected { color: var(--accent); }
+.ws-indicator-text.reconnecting { color: #f0a020; }
+.ws-indicator-text.disconnected { color: var(--text-3); }
 .badge-error::before {
   background: var(--danger);
   box-shadow: 0 0 8px var(--danger), 0 0 12px rgba(255, 51, 102, 0.4);
@@ -1193,7 +1293,7 @@ td .device-name::before {
   background: var(--bg-1);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 20px 24px;
+  padding: 14px 18px;
   position: relative;
   overflow: hidden;
   transition: all 0.3s;
@@ -1261,7 +1361,7 @@ td .device-name::before {
 
 .stat-value {
   font-family: var(--mono);
-  font-size: 36px;
+  font-size: 28px;
   font-weight: 700;
   color: var(--text-0);
   text-shadow: 0 0 10px rgba(255, 255, 255, 0.1);
@@ -1887,6 +1987,109 @@ td .device-name::before {
   overflow-x: auto;
 }
 
+.raw-json {
+  background: var(--bg-2);
+  padding: 6px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-family: var(--mono);
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 240px;
+  overflow-y: auto;
+  margin: 0;
+  color: var(--text-1);
+  border: 1px solid var(--border);
+}
+
+.raw-cell {
+  max-width: 420px;
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   数据点卡片网格 - 按采集任务分组，原始值格式化 JSON 展示
+   ════════════════════════════════════════════════════════════════════════════ */
+.dp-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  gap: 12px;
+}
+.dp-card {
+  background: var(--bg-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  transition: border-color 0.2s ease;
+}
+.dp-card:hover {
+  border-color: var(--accent);
+}
+
+/* 数据刷新动画：收到新数据时边框闪烁 */
+.dp-card-flash {
+  animation: dp-flash 0.6s ease-out;
+}
+@keyframes dp-flash {
+  0%   { border-color: var(--accent); box-shadow: 0 0 12px var(--accent-dim); }
+  100% { border-color: var(--border); box-shadow: none; }
+}
+.dp-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  background: var(--bg-2);
+  border-bottom: 1px solid var(--border);
+}
+.dp-card-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+.dp-card-time {
+  font-size: 10px;
+  color: var(--text-3);
+}
+.dp-card-body {
+  padding: 8px 12px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-1);
+  word-break: break-all;
+}
+.dp-card-body .raw-json {
+  margin: 0;
+}
+.dp-card-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-2);
+  font-size: 10px;
+  color: var(--text-3);
+  gap: 8px;
+}
+.dp-card-addr {
+  text-transform: lowercase;
+}
+.dp-card-val {
+  color: var(--accent);
+}
+
+/* JSON 语法高亮配色 */
+.raw-json .jk { color: #7eb6ff; }       /* key - 蓝 */
+.raw-json .js { color: #98c379; }       /* string - 绿 */
+.raw-json .jn { color: #e5c07b; }       /* number - 黄 */
+.raw-json .jb { color: #c678dd; }       /* boolean - 紫 */
+.raw-json .ju { color: #e06c75; }       /* null - 红 */
+.raw-scalar {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-1);
+}
+
 .realtime-hint {
   font-size: 11px;
   color: var(--text-2);
@@ -2070,6 +2273,18 @@ td .device-name::before {
     grid-template-columns: 1fr;
   }
 
+  .stats-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .dashboard-charts {
+    grid-template-columns: 1fr;
+  }
+
+  .grid-2 {
+    grid-template-columns: 1fr;
+  }
+
   .topbar-center { display: none; }
 
   .log-filter-bar {
@@ -2119,7 +2334,7 @@ td .device-name::before {
 /* ════════════════════════════════════════════════════════════════════════════
    确认对话框
    ════════════════════════════════════════════════════════════════════════════ */
-.confirm-dialog {
+.confirm-dialog .modal {
   max-width: 440px;
 }
 .confirm-body {
@@ -2248,8 +2463,8 @@ td .device-name::before {
 /* ════════════════════════════════════════════════════════════════════════════
    模态框尺寸变体
    ════════════════════════════════════════════════════════════════════════════ */
-.modal-sm { width: 380px; }
-.modal-lg { width: 680px; }
+.modal-overlay.modal-sm .modal { width: 380px; }
+.modal-overlay.modal-lg .modal { width: 680px; }
 
 /* ════════════════════════════════════════════════════════════════════════════
    通知中心

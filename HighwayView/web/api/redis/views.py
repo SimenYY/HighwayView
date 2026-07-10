@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 from fastapi.param_functions import Depends
 from redis.asyncio import ConnectionPool, Redis
+
 from HighwayView.services.redis.dependency import get_redis_pool
 from HighwayView.web.api.redis.schema import RedisValueDTO
 
@@ -23,7 +24,7 @@ async def get_redis_value(
         redis_value = await redis.get(key)
     return RedisValueDTO(
         key=key,
-        value=redis_value,
+        value=redis_value.decode() if isinstance(redis_value, bytes) else redis_value,
     )
 
 

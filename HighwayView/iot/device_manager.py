@@ -11,16 +11,21 @@ Refactored per first-principles review:
 
 Data Flow:
     Read Path:
-        Push mode: Device → Driver.callback → DeviceTask → DeviceManager._handle_data → DB
-        Poll mode: DeviceTask._poll_loop → Driver.read → DeviceTask → DeviceManager._handle_data → DB
+        Push mode: Device -> Driver.callback -> DeviceTask
+            -> DeviceManager._handle_data -> DB
+        Poll mode: DeviceTask._poll_loop -> Driver.read -> DeviceTask
+            -> DeviceManager._handle_data -> DB
     Write Path:
-        API → DeviceManager.write → DeviceTask.write_queue → Driver.write → Device
+        API -> DeviceManager.write -> DeviceTask.write_queue
+            -> Driver.write -> Device
 """
 
 from __future__ import annotations
 
 import asyncio
-from collections import defaultdict
+import contextlib
+import json
+from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
@@ -39,43 +44,91 @@ from HighwayView.drivers.factory import DriverFactory
 from HighwayView.iot.task import DeviceTask
 
 
+async def _probe_reachability(host: str, port: int) -> tuple[bool, bool]:
+    """TCP reachability check with secondary IP probe.
+
+    Returns (ip_reachable, port_open):
+    - Success → (True, True)
+    - ConnectionRefusedError → (True, False) — host up, port closed
+    - Timeout on target port → secondary probe on ports 80/443 to
+      distinguish "host down" from "port firewalled on a live host".
+    """
+    try:
+        _, writer = await asyncio.wait_for(
+            asyncio.open_connection(host, port), timeout=3.0
+        )
+        writer.close()
+        await writer.wait_closed()
+        return (True, True)
+    except ConnectionRefusedError:
+        return (True, False)
+    except (TimeoutError, OSError):
+        # Target port timed out — could be host down OR port firewalled.
+        # Probe well-known ports: if host responds with RST or accepts
+        # any connection, the IP is reachable.
+        return await _secondary_ip_probe(host)
+
+
+async def _secondary_ip_probe(host: str) -> tuple[bool, bool]:
+    """Probe ports 80/443 to determine if IP is reachable.
+
+    - ConnectionRefusedError on any port → host is up → (True, False)
+    - Success on any port → host is up → (True, False)
+    - All probes time out → host is down → (False, False)
+    """
+    for probe_port in (80, 443):
+        try:
+            _, writer = await asyncio.wait_for(
+                asyncio.open_connection(host, probe_port), timeout=1.5
+            )
+            writer.close()
+            await writer.wait_closed()
+            return (True, False)  # IP reachable, target port not open
+        except ConnectionRefusedError:
+            return (True, False)  # Host responded with RST — IP reachable
+        except (TimeoutError, OSError):
+            continue
+    return (False, False)  # All probes failed — IP not reachable
+
+
 class DeviceManager:
     """Manages device connections and data collection."""
 
-    def __init__(self, session_factory):
+    def __init__(self, session_factory: Callable[[], Any]) -> None:
         self.session_factory = session_factory
         self.tasks: dict[str, DeviceTask] = {}
         self.running = False
 
         # Performance optimization: batch write queue
         self._data_queue: asyncio.Queue[tuple[str, dict[str, Any]]] = asyncio.Queue()
-        self._batch_task: asyncio.Task | None = None
+        self._batch_task: asyncio.Task[None] | None = None
         self._batch_interval = 0.1  # 100ms batch window
 
         # Status cache to avoid redundant DB writes
         self._status_cache: dict[str, DeviceStatus] = {}
 
-    async def start(self):
+        # Pipeline engine (set by lifespan after creation)
+        self.pipeline_engine: Any = None
+
+    async def start(self) -> None:
         """Start the device manager."""
         self.running = True
         self._batch_task = asyncio.create_task(self._batch_write_loop())
         logger.info("Device manager started")
 
-    async def stop(self):
+    async def stop(self) -> None:
         """Stop the device manager and disconnect all devices."""
         self.running = False
         if self._batch_task:
             self._batch_task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await self._batch_task
-            except asyncio.CancelledError:
-                pass
-        for device_id, task in list(self.tasks.items()):
+        for _device_id, task in list(self.tasks.items()):
             await task.stop()
         self.tasks.clear()
         logger.info("Device manager stopped")
 
-    async def start_device(self, device_id: str):
+    async def start_device(self, device_id: str) -> None:
         """Start data collection for a device.
 
         1. Load device from DB (with points preloaded).
@@ -109,7 +162,9 @@ class DeviceManager:
             if not driver:
                 logger.error(f"No driver available for device {device_id}")
                 await self._log_device_event(
-                    session, device_id, "error",
+                    session,
+                    device_id,
+                    "error",
                     f"No driver for protocol {device.protocol_type.value}",
                     level="error",
                 )
@@ -134,22 +189,25 @@ class DeviceManager:
             )
             logger.info(f"Started device {device_id}")
 
-    async def _auto_discover_points(self, session: AsyncSession, device: Device):
+    async def _auto_discover_points(
+        self, session: AsyncSession, device: Device
+    ) -> None:
         """Auto-discover and create data points from device interface.
 
-        For highway_sdk (VMS) devices, scans get_xxx methods to create points.
+        For highway_sdk (CMS) devices, scans get_xxx methods to create points.
         Only creates points that don't already exist (idempotent).
+        If config.tasks is set, only selected collection tasks become points.
         """
         protocol_type = device.protocol_type.value
 
         # Only auto-discover for highway_sdk vendor protocols
-        if not protocol_type.startswith("vms_"):
+        if not protocol_type.startswith("cms_"):
             return
 
         try:
             from highway_sdk.vendors.registry import registry as sdk_registry
 
-            vendor = protocol_type[4:]  # Remove "vms_" prefix
+            vendor = protocol_type[4:]  # Remove "cms_" prefix
             meta = sdk_registry.get(vendor)
 
             device_cls = meta.device_class
@@ -171,6 +229,11 @@ class DeviceManager:
 
             if not discovered:
                 return
+
+            # Apply user-selected collection tasks filter (config.tasks)
+            selected_tasks = (device.config or {}).get("tasks")
+            if selected_tasks:
+                discovered = [p for p in discovered if p in selected_tasks]
 
             # Get existing point addresses to avoid duplicates
             existing_addrs = {p.address for p in device.points}
@@ -196,7 +259,7 @@ class DeviceManager:
         except Exception as e:
             logger.warning(f"Failed to auto-discover points for {device.id}: {e}")
 
-    async def stop_device(self, device_id: str):
+    async def stop_device(self, device_id: str) -> None:
         """Stop data collection for a device."""
         if device_id not in self.tasks:
             logger.warning(f"Device {device_id} not running")
@@ -245,10 +308,17 @@ class DeviceManager:
 
         return success
 
-    async def _handle_data(self, device_id: str, tags: dict[str, Any]):
+    async def _handle_data(self, device_id: str, tags: dict[str, Any]) -> None:
         """Handle data received from a device. Queue for batch processing."""
         logger.debug(f"Device {device_id} received data: {tags}")
         await self._data_queue.put((device_id, tags))
+
+        # Forward to pipeline engine (event-driven, no polling)
+        if self.pipeline_engine:
+            try:
+                await self.pipeline_engine.forward(device_id, tags)
+            except Exception as e:
+                logger.warning(f"Pipeline forward error for device {device_id}: {e}")
 
         # Broadcast to WebSocket clients
         try:
@@ -258,7 +328,7 @@ class DeviceManager:
         except Exception as e:
             logger.warning(f"Failed to broadcast data for device {device_id}: {e}")
 
-    async def _batch_write_loop(self):
+    async def _batch_write_loop(self) -> None:
         """Batch write loop - process queued data in batches."""
         while self.running:
             try:
@@ -276,7 +346,7 @@ class DeviceManager:
                             batch[device_id].update(tags)
                         else:
                             batch[device_id] = tags.copy()
-                    except asyncio.TimeoutError:
+                    except TimeoutError:
                         break
 
                 if batch:
@@ -290,7 +360,7 @@ class DeviceManager:
                 logger.error(f"Batch write error: {e}")
                 await asyncio.sleep(0.1)
 
-    async def _write_batch(self, batch: dict[str, dict[str, Any]]):
+    async def _write_batch(self, batch: dict[str, dict[str, Any]]) -> None:
         """Write a batch of device data to DB (upsert logic).
 
         Auto-creates DataPoint rows for unknown tags (no silent data loss).
@@ -335,7 +405,15 @@ class DeviceManager:
                         point.value = float(value)
                     except (TypeError, ValueError):
                         point.value = None
-                    point.raw_value = str(value)
+                    # Store dicts/lists as JSON. default=str handles
+                    # datetime and other non-serializable types by calling
+                    # str() on them (e.g., datetime → "2026-07-09 10:30:00").
+                    if isinstance(value, (dict, list)):
+                        point.raw_value = json.dumps(
+                            value, ensure_ascii=False, default=str
+                        )
+                    else:
+                        point.raw_value = str(value)
                     point.updated_at = datetime.utcnow()
                     updated_count += 1
 
@@ -346,7 +424,7 @@ class DeviceManager:
                     f"for {len(batch)} devices"
                 )
 
-    async def _on_status_change(self, device_id: str, status: DeviceStatus):
+    async def _on_status_change(self, device_id: str, status: DeviceStatus) -> None:
         """Handle device status change (with deduplication)."""
         cached_status = self._status_cache.get(device_id)
         if cached_status == status:
@@ -370,7 +448,7 @@ class DeviceManager:
 
     async def _update_device_status(
         self, session: AsyncSession, device_id: str, status: DeviceStatus
-    ):
+    ) -> None:
         """Update device status in DB."""
         device = await session.get(Device, device_id)
         if device:
@@ -386,7 +464,7 @@ class DeviceManager:
         payload: str,
         direction: str = "in",
         level: str = "info",
-    ):
+    ) -> None:
         """Log a device event to DB with severity level."""
         log = DeviceLog(
             device_id=device_id,
@@ -397,3 +475,62 @@ class DeviceManager:
         )
         session.add(log)
         await session.commit()
+
+    # ── On-demand reachability check (manual refresh) ────────────────────
+
+    async def refresh_all_reachability(self) -> list[dict[str, Any]]:
+        """Check IP + port reachability for ALL devices on demand.
+
+        Updates the DB and returns a summary list. Called by the
+        POST /devices/refresh-status endpoint when the user clicks
+        "刷新通信状态".
+
+        Uses asyncio.Semaphore(20) to bound concurrent TCP connects for
+        1000+ device scalability.
+        """
+        async with self.session_factory() as session:
+            result = await session.execute(select(Device))
+            devices = list(result.scalars().all())
+
+        sem = asyncio.Semaphore(20)
+
+        async def check_one(d: Device) -> tuple[str, str, bool, bool] | None:
+            config = d.config or {}
+            host = config.get("host")
+            port = config.get("port", 5000)
+            if not host:
+                return (d.id, d.name, False, False)
+            async with sem:
+                ip_r, port_o = await self._check_reachability(host, port)
+            return (d.id, d.name, ip_r, port_o)
+
+        results = await asyncio.gather(
+            *[check_one(d) for d in devices], return_exceptions=True
+        )
+
+        summary: list[dict[str, Any]] = []
+        async with self.session_factory() as session:
+            for r in results:
+                if not isinstance(r, tuple):
+                    continue
+                dev_id, dev_name, ip_r, port_o = r
+                device = await session.get(Device, dev_id)
+                if not device:
+                    continue
+                device.ip_reachable = ip_r
+                device.reachable = port_o
+                summary.append(
+                    {
+                        "device_id": dev_id,
+                        "device_name": dev_name,
+                        "ip_reachable": ip_r,
+                        "port_open": port_o,
+                    }
+                )
+            await session.commit()
+
+        return summary
+
+    async def _check_reachability(self, host: str, port: int) -> tuple[bool, bool]:
+        """Check IP and port reachability. Delegates to module-level helper."""
+        return await _probe_reachability(host, port)

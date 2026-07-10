@@ -1,10 +1,11 @@
 import logging
 import sys
-from typing import Any, Union
+from typing import Any
 
 from loguru import logger
-from HighwayView.settings import settings
 from opentelemetry.trace import INVALID_SPAN, INVALID_SPAN_CONTEXT, get_current_span
+
+from HighwayView.settings import settings
 
 
 class InterceptHandler(logging.Handler):
@@ -25,7 +26,7 @@ class InterceptHandler(logging.Handler):
         :param record: record to log.
         """
         try:
-            level: Union[str, int] = logger.level(record.levelname).name
+            level: str | int = logger.level(record.levelname).name
         except ValueError:
             level = record.levelno
 

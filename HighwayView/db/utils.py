@@ -1,15 +1,15 @@
-import os
-
-from sqlalchemy import text, event
-from sqlalchemy.engine import URL, make_url
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
-from sqlalchemy.orm import sessionmaker
 from pathlib import Path
+from typing import Any
+
+from sqlalchemy import event
+from sqlalchemy.ext.asyncio import AsyncEngine
+
 from HighwayView.settings import settings
 
 
 async def create_database() -> None:
     """Create a database."""
+
 
 async def drop_database() -> None:
     """Drop current database."""
@@ -36,7 +36,7 @@ def configure_sqlite_for_performance(engine: AsyncEngine) -> None:
         return
 
     @event.listens_for(engine.sync_engine, "connect")
-    def set_sqlite_pragma(dbapi_connection, connection_record):
+    def set_sqlite_pragma(dbapi_connection: Any, connection_record: Any) -> None:
         cursor = dbapi_connection.cursor()
         cursor.execute("PRAGMA journal_mode=WAL")
         cursor.execute("PRAGMA synchronous=NORMAL")

@@ -4,7 +4,7 @@ from HighwayView import __version__
 
 router = APIRouter()
 
-@router.get('/health')
+@router.get("/health")
 def health_check() -> dict[str, str]:
     """
     Checks the health of a project.
