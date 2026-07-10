@@ -26,7 +26,9 @@ from HighwayView.db.models.iot import (
 from HighwayView.iot import DeviceManager
 from HighwayView.protocols import ProtocolRegistry
 from HighwayView.web.api.iot.schemas import (
+    DataPointDetailResponse,
     DataPointResponse,
+    DataPointUpdate,
     DeviceCreate,
     DeviceLogResponse,
     DeviceUpdate,
@@ -55,7 +57,7 @@ async def _ping_device(config: dict[str, Any]) -> tuple[bool, bool]:
 
     Returns (ip_reachable, port_open).
     """
-    from HighwayView.iot.device_manager import _probe_reachability  # noqa: PLC0415
+    from HighwayView.iot.device_manager import _probe_reachability
 
     host = config.get("host")
     port = config.get("port", 5000)
@@ -286,6 +288,150 @@ async def list_points(
     return list(result.scalars().all())
 
 
+# Cross-device data point endpoints (数据点位 page)
+@router.get("/data-points", response_model=list[DataPointDetailResponse])
+async def list_data_points(
+    device_id: str | None = Query(None, description="Filter by device ID"),
+    mapped: bool | None = Query(
+        None, description="Filter by mapping status (true=已映射, false=未映射)"
+    ),
+    search: str | None = Query(None, description="Search by point name/address/device"),
+    session: AsyncSession = Depends(get_db_session),
+) -> list[dict[str, Any]]:
+    """List all data points across devices with device context.
+
+    Used by the 数据点位 page for cross-device viewing and mapping.
+    Supports filtering by device, mapping status, and free-text search.
+    """
+    from HighwayView.db.models.iot import Device
+
+    stmt = (
+        select(
+            DataPoint,
+            Device.name.label("device_name"),
+            Device.protocol_type.label("device_protocol_type"),
+        )
+        .join(Device, DataPoint.device_id == Device.id)
+    )
+    if device_id:
+        stmt = stmt.where(DataPoint.device_id == device_id)
+    if search:
+        like = f"%{search}%"
+        stmt = stmt.where(
+            (DataPoint.name.ilike(like))
+            | (DataPoint.address.ilike(like))
+            | (Device.name.ilike(like))
+        )
+    result = await session.execute(stmt)
+    rows = result.all()
+
+    points = []
+    for dp, device_name, device_protocol_type in rows:
+        mapping = dp.mapping or {}
+        is_mapped = bool(mapping.get("alias"))
+        if mapped is not None and (is_mapped != mapped):
+            continue
+        points.append(
+            {
+                "id": dp.id,
+                "device_id": dp.device_id,
+                "name": dp.name,
+                "address": dp.address,
+                "data_type": dp.data_type,
+                "unit": dp.unit,
+                "value": dp.value,
+                "raw_value": dp.raw_value,
+                "updated_at": dp.updated_at,
+                "mapping": dp.mapping,
+                "device_name": device_name,
+                "device_protocol_type": device_protocol_type,
+                "mapped": is_mapped,
+            }
+        )
+    return points
+
+
+@router.get("/data-points/{point_id}", response_model=DataPointDetailResponse)
+async def get_data_point(
+    point_id: str,
+    session: AsyncSession = Depends(get_db_session),
+) -> dict[str, Any]:
+    """Get a single data point with device context."""
+    from HighwayView.db.models.iot import Device
+
+    result = await session.execute(
+        select(
+            DataPoint,
+            Device.name.label("device_name"),
+            Device.protocol_type.label("device_protocol_type"),
+        )
+        .join(Device, DataPoint.device_id == Device.id)
+        .where(DataPoint.id == point_id)
+    )
+    row = result.first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Data point not found")
+    dp, device_name, device_protocol_type = row
+    mapping = dp.mapping or {}
+    return {
+        "id": dp.id,
+        "device_id": dp.device_id,
+        "name": dp.name,
+        "address": dp.address,
+        "data_type": dp.data_type,
+        "unit": dp.unit,
+        "value": dp.value,
+        "raw_value": dp.raw_value,
+        "updated_at": dp.updated_at,
+        "mapping": dp.mapping,
+        "device_name": device_name,
+        "device_protocol_type": device_protocol_type,
+        "mapped": bool(mapping.get("alias")),
+    }
+
+
+@router.patch("/data-points/{point_id}", response_model=DataPointDetailResponse)
+async def update_data_point(
+    point_id: str,
+    data: DataPointUpdate,
+    session: AsyncSession = Depends(get_db_session),
+) -> dict[str, Any]:
+    """Update a data point's mapping / metadata (e.g. canonical alias for flow)."""
+    from HighwayView.db.models.iot import Device
+
+    dp = await session.get(DataPoint, point_id)
+    if not dp:
+        raise HTTPException(status_code=404, detail="Data point not found")
+
+    if data.mapping is not None:
+        dp.mapping = data.mapping
+    if data.unit is not None:
+        dp.unit = data.unit
+    await session.commit()
+    await session.refresh(dp)
+
+    result = await session.execute(
+        select(Device.name, Device.protocol_type).where(Device.id == dp.device_id)
+    )
+    device_name, device_protocol_type = result.first()
+    mapping = dp.mapping or {}
+    return {
+        "id": dp.id,
+        "device_id": dp.device_id,
+        "name": dp.name,
+        "address": dp.address,
+        "data_type": dp.data_type,
+        "unit": dp.unit,
+        "value": dp.value,
+        "raw_value": dp.raw_value,
+        "updated_at": dp.updated_at,
+        "mapping": dp.mapping,
+        "device_name": device_name,
+        "device_protocol_type": device_protocol_type,
+        "mapped": bool(mapping.get("alias")),
+    }
+
+
 # Pipeline endpoints
 @router.get("/pipelines", response_model=list[PipelineResponse])
 async def list_pipelines(
@@ -423,11 +569,11 @@ async def list_interfaces() -> list[dict[str, Any]]:
 
     # Highway SDK vendor interfaces (complete implementations)
     try:
-        from HighwayView.drivers.registry import DriverRegistry  # noqa: PLC0415
+        from HighwayView.drivers.registry import DriverRegistry
 
         for protocol_type, vendor in DriverRegistry.list():
             try:
-                from highway_sdk.vendors.registry import (  # noqa: PLC0415
+                from highway_sdk.vendors.registry import (
                     registry as sdk_registry,
                 )
 
@@ -436,7 +582,7 @@ async def list_interfaces() -> list[dict[str, Any]]:
                 data_points = []
                 device_cls = meta.device_class
                 if isinstance(device_cls, str):
-                    import importlib  # noqa: PLC0415
+                    import importlib
 
                     module_path, class_name = device_cls.rsplit(".", 1)
                     module = importlib.import_module(module_path)
@@ -474,7 +620,7 @@ async def list_interfaces() -> list[dict[str, Any]]:
                     }
                 )
             except Exception as e:
-                from loguru import logger as _logger  # noqa: PLC0415
+                from loguru import logger as _logger
 
                 _logger.warning("Failed to load highway_sdk vendor '{}': {}", vendor, e)
     except ImportError:

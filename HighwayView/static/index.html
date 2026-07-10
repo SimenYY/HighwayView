@@ -2,13 +2,15 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="description" content="HighwayView 物联网平台 - 高速公路监控设备统一管理">
+<meta name="theme-color" content="#05080c" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#eef1f5" media="(prefers-color-scheme: light)">
 <title>HighwayView 物联网平台</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/css/main.css?v=27">
+<link rel="stylesheet" href="/assets/css/main.css?v=34">
 <script>/* 防止主题闪烁 */ (function(){var t;try{t=localStorage.getItem('hwv-theme')}catch(e){}if(t)document.documentElement.setAttribute('data-theme',t)})();</script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
 </head>
@@ -21,31 +23,31 @@
     <span>HIGHWAYVIEW</span>
   </div>
   <nav class="sidebar-nav" aria-label="主导航">
-    <div class="nav-section" aria-hidden="true">概览</div>
     <div class="nav-item active" data-page="dashboard" role="button" tabindex="0" title="仪表盘">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
       仪表盘
     </div>
 
-    <div class="nav-section" aria-hidden="true">设备</div>
     <div class="nav-item" data-page="devices" role="button" tabindex="0" title="设备管理">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
       设备管理
     </div>
 
-    <div class="nav-section" aria-hidden="true">数据流转</div>
-    <div class="nav-item" data-page="pipelines" role="button" tabindex="0" title="数据管道">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-      数据管道
+    <div class="nav-item" data-page="points" role="button" tabindex="0" title="数据点位">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+      数据点位
     </div>
 
-    <div class="nav-section" aria-hidden="true">扩展</div>
+    <div class="nav-item" data-page="pipelines" role="button" tabindex="0" title="数据流转">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+      数据流转
+    </div>
+
     <div class="nav-item" data-page="plugins" role="button" tabindex="0" title="插件管理">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 3v4a1 1 0 001 1h4"/><path d="M12 21v-4a1 1 0 00-1-1H7"/><path d="M3 16v-4a1 1 0 011-1h4"/><path d="M21 8v4a1 1 0 01-1 1h-4"/><rect x="7" y="7" width="10" height="10" rx="1"/></svg>
       插件管理
     </div>
 
-    <div class="nav-section" aria-hidden="true">监控</div>
     <div class="nav-item" data-page="logs" role="button" tabindex="0" title="系统日志">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
       系统日志
@@ -64,7 +66,7 @@
         <span class="search-icon" aria-hidden="true">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
         </span>
-        <input type="text" class="search-input" id="global-search" placeholder="搜索设备、管道..." autocomplete="off" aria-label="全局搜索" aria-expanded="false" role="combobox">
+        <input type="text" class="search-input" id="global-search" name="global-search" placeholder="搜索设备、流转…" autocomplete="off" aria-label="全局搜索" aria-expanded="false" role="combobox">
         <kbd class="search-shortcut" aria-hidden="true">Ctrl+K</kbd>
         <div class="search-panel" id="search-panel" role="listbox" aria-label="搜索结果"></div>
       </div>
@@ -98,37 +100,47 @@
     <section class="page active" id="page-dashboard" aria-label="仪表盘">
       <div class="stats-grid">
         <div class="stat-card">
-          <div class="stat-label">设备总数</div>
-          <div class="stat-value" id="stat-devices">0</div>
+          <div class="stat-label">设备健康</div>
+          <div class="stat-value" id="stat-healthy">0</div>
+          <div class="stat-sub" id="sub-healthy">—</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label">运行中</div>
-          <div class="stat-value" id="stat-running">0</div>
+          <div class="stat-label">采集点位</div>
+          <div class="stat-value" id="stat-points">0</div>
+          <div class="stat-sub" id="sub-points">—</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label">通信在线</div>
-          <div class="stat-value" id="stat-online">0</div>
+          <div class="stat-label">流转吞吐</div>
+          <div class="stat-value" id="stat-flow">0</div>
+          <div class="stat-sub" id="sub-flow">—</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label">数据管道</div>
-          <div class="stat-value" id="stat-pipelines">0</div>
+          <div class="stat-label">近期告警</div>
+          <div class="stat-value" id="stat-alerts">0</div>
+          <div class="stat-sub" id="sub-alerts">—</div>
         </div>
       </div>
       <div class="dashboard-charts">
         <div class="card chart-card">
-          <div class="card-header"><h3>设备状态分布</h3></div>
+          <div class="card-header"><h3>设备健康分布</h3></div>
           <div class="card-body chart-body">
-            <canvas id="chart-device-status" aria-label="设备状态分布图" role="img"></canvas>
+            <canvas id="chart-device-status" aria-label="设备健康分布图" role="img"></canvas>
+          </div>
+        </div>
+        <div class="card chart-card">
+          <div class="card-header"><h3>点位映射覆盖率</h3></div>
+          <div class="card-body chart-body">
+            <canvas id="chart-point-coverage" aria-label="点位映射覆盖率图" role="img"></canvas>
           </div>
         </div>
         <div class="card">
           <div class="card-header"><h3>最近设备日志</h3></div>
           <div class="card-body table-wrap" id="dashboard-device-logs"></div>
         </div>
-      </div>
-      <div class="card">
-        <div class="card-header"><h3>最近管道日志</h3></div>
-        <div class="card-body table-wrap" id="dashboard-pipeline-logs"></div>
+        <div class="card">
+          <div class="card-header"><h3>最近流转日志</h3></div>
+          <div class="card-body table-wrap" id="dashboard-pipeline-logs"></div>
+        </div>
       </div>
     </section>
 
@@ -249,12 +261,79 @@
       </div>
     </section>
 
-    <!-- Pipelines -->
-    <section class="page" id="page-pipelines" aria-label="数据管道">
+    <!-- Data Points -->
+    <section class="page" id="page-points" aria-label="数据点位">
+      <!-- 点位汇总统计 -->
+      <div class="device-stats-grid" id="points-stats-grid">
+        <div class="device-stat-card">
+          <div class="device-stat-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><line x1="12" y1="3" x2="12" y2="21"/><line x1="3" y1="12" x2="21" y2="12"/></svg>
+          </div>
+          <div class="device-stat-content">
+            <div class="device-stat-value" id="stat-points-total">0</div>
+            <div class="device-stat-label">点位总数</div>
+          </div>
+        </div>
+        <div class="device-stat-card stat-running">
+          <div class="device-stat-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+          </div>
+          <div class="device-stat-content">
+            <div class="device-stat-value" id="stat-points-mapped">0</div>
+            <div class="device-stat-label">已映射</div>
+          </div>
+        </div>
+        <div class="device-stat-card stat-alert">
+          <div class="device-stat-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          </div>
+          <div class="device-stat-content">
+            <div class="device-stat-value" id="stat-points-unmapped">0</div>
+            <div class="device-stat-label">未映射</div>
+          </div>
+        </div>
+        <div class="device-stat-card stat-online">
+          <div class="device-stat-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          </div>
+          <div class="device-stat-content">
+            <div class="device-stat-value" id="stat-points-devices">0</div>
+            <div class="device-stat-label">关联设备</div>
+          </div>
+        </div>
+      </div>
+
       <div class="card">
         <div class="card-header">
-          <h3>数据管道</h3>
-          <button type="button" class="btn btn-primary btn-sm" onclick="showCreatePipeline()">+ 新建管道</button>
+          <h3>数据点位总览</h3>
+          <div class="header-actions-group">
+            <div class="device-filter-bar">
+              <select class="form-select filter-select" id="points-device-filter" onchange="loadDataPoints()" aria-label="按设备筛选">
+                <option value="">全部设备</option>
+              </select>
+              <select class="form-select filter-select" id="points-mapped-filter" onchange="loadDataPoints()" aria-label="按映射状态筛选">
+                <option value="">全部映射状态</option>
+                <option value="mapped">已映射</option>
+                <option value="unmapped">未映射</option>
+              </select>
+              <input type="text" class="form-input filter-input" id="points-search" placeholder="搜索点位/设备…" oninput="loadDataPoints()" aria-label="搜索点位">
+            </div>
+            <button type="button" class="btn btn-sm" onclick="loadDataPoints()" aria-label="刷新点位列表">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/></svg>
+              刷新
+            </button>
+          </div>
+        </div>
+        <div class="card-body table-wrap" id="points-table"></div>
+      </div>
+    </section>
+
+    <!-- Pipelines -->
+    <section class="page" id="page-pipelines" aria-label="数据流转">
+      <div class="card">
+        <div class="card-header">
+          <h3>数据流转</h3>
+          <button type="button" class="btn btn-primary btn-sm" onclick="showCreatePipeline()">+ 新建流转</button>
         </div>
         <div class="card-body table-wrap" id="pipelines-table"></div>
       </div>
@@ -310,7 +389,7 @@
     <section class="page" id="page-logs" aria-label="系统日志">
       <div class="log-tabs">
         <button type="button" class="btn btn-sm active" id="log-tab-device" onclick="switchLogTab('device')" aria-pressed="true">设备日志</button>
-        <button type="button" class="btn btn-sm" id="log-tab-pipeline" onclick="switchLogTab('pipeline')" aria-pressed="false">管道日志</button>
+        <button type="button" class="btn btn-sm" id="log-tab-pipeline" onclick="switchLogTab('pipeline')" aria-pressed="false">流转日志</button>
       </div>
       <div id="log-filter-bar" class="log-filter-bar">
         <select class="form-select filter-select" id="log-device-filter" aria-label="按设备筛选">
@@ -350,15 +429,15 @@
 <div class="toast-container" id="toasts" role="status" aria-live="polite"></div>
 
 <!-- JS modules (order matters: utils first, then feature modules, then init) -->
-<script src="/assets/js/utils.js?v=27"></script>
-<script src="/assets/js/dashboard.js?v=27"></script>
-<script src="/assets/js/devices.js?v=27"></script>
-<script src="/assets/js/points.js?v=27"></script>
-<script src="/assets/js/pipelines.js?v=27"></script>
-<script src="/assets/js/plugins.js?v=27"></script>
-<script src="/assets/js/logs.js?v=27"></script>
-<script src="/assets/js/search.js?v=27"></script>
-<script src="/assets/js/navigation.js?v=27"></script>
-<script src="/assets/js/app.js?v=27"></script>
+<script src="/assets/js/utils.js?v=34"></script>
+<script src="/assets/js/dashboard.js?v=34"></script>
+<script src="/assets/js/devices.js?v=34"></script>
+<script src="/assets/js/points.js?v=34"></script>
+<script src="/assets/js/pipelines.js?v=34"></script>
+<script src="/assets/js/plugins.js?v=34"></script>
+<script src="/assets/js/logs.js?v=34"></script>
+<script src="/assets/js/search.js?v=34"></script>
+<script src="/assets/js/navigation.js?v=34"></script>
+<script src="/assets/js/app.js?v=34"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-/* 仪表盘模块 — 统计卡片 + Chart.js 图表 + 最近日志 */
+/* 仪表盘模块 — 第一性原理指标：设备健康 / 采集点位 / 流转吞吐 / 近期告警 */
 
 let _dashboardCharts = {};
 
@@ -35,71 +35,141 @@ async function loadDashboard() {
   showSkeleton('dashboard-pipeline-logs', 5);
 
   try {
-    const [devices, pipelines] = await Promise.all([
-      api('/devices'), api('/pipelines'),
+    const [devices, points, pipelines, dLogs, pLogs] = await Promise.all([
+      api('/devices'),
+      api('/data-points'),
+      api('/pipelines'),
+      api('/logs/device?limit=200'),
+      api('/logs/pipeline?limit=200'),
     ]);
 
-    // 统计卡片
-    animateValue('stat-devices', devices.length);
-    animateValue('stat-running', devices.filter(d => d.driver_running).length);
-    animateValue('stat-online', devices.filter(d => d.ip_reachable && d.reachable).length);
-    animateValue('stat-pipelines', pipelines.length);
+    // —— 设备健康 ——
+    const total = devices.length;
+    const healthy = devices.filter(d => d.driver_running && d.ip_reachable && d.reachable).length;
+    const alert = devices.filter(d => d.driver_running && !(d.ip_reachable && d.reachable)).length;
+    const stopped = devices.filter(d => !d.driver_running && d.enabled).length;
+    animateValue('stat-healthy', healthy);
+    document.getElementById('sub-healthy').innerHTML =
+      `<span class="accent">${healthy}/${total} 正常</span> · ` +
+      `<span class="danger">${alert} 异常</span> · ` +
+      `<span class="warn">${stopped} 停止</span>`;
 
-    // 图表
-    renderDashboardCharts(devices, pipelines);
+    // —— 采集点位 ——
+    const ptTotal = points.length;
+    const ptMapped = points.filter(p => p.mapped).length;
+    const coverage = ptTotal ? Math.round(ptMapped / ptTotal * 100) : 0;
+    const ptDevices = new Set(points.map(p => p.device_id)).size;
+    animateValue('stat-points', ptTotal);
+    document.getElementById('sub-points').innerHTML =
+      `<span class="accent">${ptMapped} 已映射</span> · ` +
+      `覆盖率 ${coverage}% · ${ptDevices} 设备`;
 
-    // 日志
-    const [dLogs, pLogs] = await Promise.all([
-      api('/logs/device?limit=10'), api('/logs/pipeline?limit=10'),
-    ]);
+    // —— 流转吞吐 ——
+    const enabledPipelines = pipelines.filter(p => p.enabled).length;
+    const pTotal = pLogs.length;
+    const pSuccess = pLogs.filter(l => l.status === 'success').length;
+    const successRate = pTotal ? Math.round(pSuccess / pTotal * 100) : 0;
+    animateValue('stat-flow', enabledPipelines);
+    document.getElementById('sub-flow').innerHTML =
+      `${pipelines.length} 条配置 · 成功率 ` +
+      `<span class="${successRate >= 90 ? 'accent' : 'warn'}">${successRate}%</span>`;
+
+    // —— 近期告警 ——
+    const alerts = dLogs.filter(l => l.level === 'error' || l.level === 'warning');
+    const errs = dLogs.filter(l => l.level === 'error').length;
+    const warns = dLogs.filter(l => l.level === 'warning').length;
+    animateValue('stat-alerts', alerts.length);
+    document.getElementById('sub-alerts').innerHTML =
+      `<span class="danger">${errs} 错误</span> · <span class="warn">${warns} 警告</span>`;
+
+    renderDashboardCharts(devices, points);
+
     const deviceMap = {};
     devices.forEach(d => { deviceMap[d.id] = d.name; });
-    renderDeviceLogs('dashboard-device-logs', dLogs, deviceMap);
-    renderPipelineLogs('dashboard-pipeline-logs', pLogs);
+    renderDeviceLogs('dashboard-device-logs', dLogs.slice(0, 10), deviceMap);
+    renderPipelineLogs('dashboard-pipeline-logs', pLogs.slice(0, 10));
   } catch (e) {
     console.error('Dashboard load error:', e);
     toast('加载仪表盘数据失败', 'error');
   }
 }
 
-/** 渲染仪表面板图表（单张环形图） */
-function renderDashboardCharts(devices, pipelines) {
+/** 渲染仪表面板图表（设备健康分布 + 点位映射覆盖率） */
+function renderDashboardCharts(devices, points) {
   // 销毁旧图表
   Object.values(_dashboardCharts).forEach(c => c.destroy());
   _dashboardCharts = {};
 
-  const online = devices.filter(d => d.ip_reachable && d.reachable).length;
-  const offline = devices.filter(d => !(d.ip_reachable && d.reachable)).length;
-  const running = devices.filter(d => d.driver_running).length;
+  // —— 设备健康分布（互斥分桶，避免在线/运行重叠）——
+  const healthy = devices.filter(d => d.driver_running && d.ip_reachable && d.reachable).length;
   const alert = devices.filter(d => d.driver_running && !(d.ip_reachable && d.reachable)).length;
+  const stopped = devices.filter(d => !d.driver_running && d.enabled).length;
+  const disabled = devices.filter(d => !d.enabled).length;
 
   const statusCtx = document.getElementById('chart-device-status');
   if (statusCtx) {
     _dashboardCharts.status = new Chart(statusCtx, {
       type: 'doughnut',
       data: {
-        labels: ['在线', '离线', '运行中', '异常'],
+        labels: ['正常运行', '异常', '已停止', '已禁用'],
         datasets: [{
-          data: [online, offline, running, alert],
+          data: [healthy, alert, stopped, disabled],
           backgroundColor: [
             'rgba(0, 255, 157, 0.6)',
-            'rgba(255, 51, 102, 0.5)',
-            'rgba(51, 153, 255, 0.6)',
-            'rgba(255, 204, 0, 0.6)',
+            'rgba(255, 51, 102, 0.6)',
+            'rgba(255, 170, 0, 0.6)',
+            'rgba(128, 154, 176, 0.5)',
           ],
-          borderColor: ['#00ff9d', '#ff3366', '#3399ff', '#ffcc00'],
+          borderColor: ['#00ff9d', '#ff3366', '#ffaa00', '#809ab0'],
           borderWidth: 1,
           hoverBorderWidth: 2,
         }]
       },
       options: {
         ...CHART_DEFAULTS,
-        cutout: '60%',
+        cutout: '62%',
         plugins: {
           ...CHART_DEFAULTS.plugins,
           title: {
             display: true,
-            text: `共 ${devices.length} 台 · 在线 ${online} · 运行 ${running} · 异常 ${alert}`,
+            text: `共 ${devices.length} 台 · 正常 ${healthy} · 异常 ${alert}`,
+            color: '#6b8a9e',
+            font: { family: "'JetBrains Mono', monospace", size: 11 },
+            padding: { bottom: 4 }
+          }
+        }
+      }
+    });
+  }
+
+  // —— 点位映射覆盖率 ——
+  const ptMapped = points.filter(p => p.mapped).length;
+  const ptUnmapped = points.length - ptMapped;
+  const covCtx = document.getElementById('chart-point-coverage');
+  if (covCtx) {
+    _dashboardCharts.coverage = new Chart(covCtx, {
+      type: 'doughnut',
+      data: {
+        labels: ['已映射', '未映射'],
+        datasets: [{
+          data: [ptMapped, ptUnmapped],
+          backgroundColor: [
+            'rgba(0, 212, 255, 0.6)',
+            'rgba(128, 154, 176, 0.4)',
+          ],
+          borderColor: ['#00d4ff', '#809ab0'],
+          borderWidth: 1,
+          hoverBorderWidth: 2,
+        }]
+      },
+      options: {
+        ...CHART_DEFAULTS,
+        cutout: '62%',
+        plugins: {
+          ...CHART_DEFAULTS.plugins,
+          title: {
+            display: true,
+            text: `共 ${points.length} 点位 · 覆盖率 ${points.length ? Math.round(ptMapped / points.length * 100) : 0}%`,
             color: '#6b8a9e',
             font: { family: "'JetBrains Mono', monospace", size: 11 },
             padding: { bottom: 4 }

@@ -115,14 +115,14 @@ async function performSearch() {
       if (dResults.length > 8) html += `<div class="search-group">… 还有 ${dResults.length - 8} 个设备</div>`;
     }
     if (pResults.length) {
-      html += '<div class="search-group">管道 (' + pResults.length + ')</div>';
+      html += '<div class="search-group">流转 (' + pResults.length + ')</div>';
       pResults.slice(0, 8).forEach(p => {
         html += `<div class="search-item" data-type="pipeline" data-id="${esc(p.id)}" onclick="navigateToPipeline('${esc(p.id)}')">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-          <span class="search-item-name">${esc(p.name || p.id || '未命名管道')}</span>
+          <span class="search-item-name">${esc(p.name || p.id || '未命名流转')}</span>
         </div>`;
       });
-      if (pResults.length > 8) html += `<div class="search-group">… 还有 ${pResults.length - 8} 个管道</div>`;
+      if (pResults.length > 8) html += `<div class="search-group">… 还有 ${pResults.length - 8} 个流转</div>`;
     }
     panel.innerHTML = html;
   }
@@ -176,7 +176,7 @@ function navigateToDevice(id) {
   setTimeout(() => showDeviceDetail(id), 500);
 }
 
-/** 搜索结果导航 — 跳转到管道 */
+/** 搜索结果导航 — 跳转到流转 */
 function navigateToPipeline(id) {
   closeSearch();
   document.getElementById('global-search').value = '';
@@ -185,7 +185,7 @@ function navigateToPipeline(id) {
   if (pipeNav) pipeNav.classList.add('active');
   document.querySelectorAll('.page').forEach(el => el.classList.remove('active'));
   document.getElementById('page-pipelines').classList.add('active');
-  document.getElementById('page-title').textContent = '数据管道';
+  document.getElementById('page-title').textContent = '数据流转';
   document.getElementById('breadcrumb').textContent = '数据流转 /';
   loadPipelines();
 }

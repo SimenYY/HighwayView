@@ -337,18 +337,18 @@ function renderDeviceLogs(elementId, logs, deviceMap = {}) {
   }).join('')}</tbody></table>`;
 }
 
-/** 渲染管道日志表 */
+/** 渲染流转日志表 */
 function renderPipelineLogs(elementId, logs) {
   const el = document.getElementById(elementId);
   if (!el) return;
 
   if (!logs || !logs.length) {
-    el.innerHTML = '<div class="empty">暂无管道日志</div>';
+    el.innerHTML = '<div class="empty">暂无流转日志</div>';
     return;
   }
 
   el.innerHTML = `<table><thead><tr>
-    <th>时间</th><th>管道</th><th>设备</th><th>状态</th><th>错误</th>
+    <th>时间</th><th>流转</th><th>设备</th><th>状态</th><th>错误</th>
   </tr></thead><tbody>${logs.map(l => `<tr>
     <td class="mono cell-sm cell-muted">${fmtDate(l.created_at)}</td>
     <td class="mono cell-sm">${esc((l.pipeline_id || '-').slice(0, 8))}</td>

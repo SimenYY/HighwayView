@@ -1,6 +1,6 @@
 [project]
 name = "HighwayView"
-version = "0.2.1"
+version = "0.3.0"
 requires-python = ">=3.12,<4.0"
 description = ""
 authors = []
@@ -33,7 +33,7 @@ dependencies = [
     "opentelemetry-instrumentation-fastapi >=0.59b0,<1",
     "opentelemetry-instrumentation-sqlalchemy >=0.59b0,<1",
     "loguru >=0.7.3,<1",
-    "paho-mqtt >=2.0.0,<3",
+    "aiomqtt >=2.0.0,<3",
     "pymodbus >=3.6.0,<4",
     "websockets >=12.0,<13",
     "psutil>=7.2.2",
@@ -152,6 +152,8 @@ line-length = 88
 "tests/*" = [
     "S101",    # Use of assert detected
     "PLC0415", # Import outside toplevel
+    "ANN",     # Type annotations not required in tests
+    "SLF001",  # Private member access for mocking
 ]
 "HighwayView/drivers/examples/*" = [
     "T20",     # Print statements (example/demo code)
@@ -162,6 +164,10 @@ line-length = 88
 "HighwayView/iot/device_manager.py" = [
     "PLC0415", # Lazy imports to avoid circular deps
     "C901",    # Complex auto-discover method
+]
+"HighwayView/iot/pipeline_engine.py" = [
+    "C901",    # forward() dispatch is inherently complex
+    "PLR0912", # forward() has many branches (transport types + mapping)
 ]
 "HighwayView/iot/task.py" = [
     "PLC0415", # Lazy imports
@@ -174,6 +180,9 @@ line-length = 88
 ]
 "HighwayView/web/api/ws/views.py" = [
     "PLC0415", # Lazy imports in WebSocket handlers
+]
+"HighwayView/web/api/iot/views.py" = [
+    "PLC0415", # Lazy imports to avoid circular deps
 ]
 "HighwayView/web/lifespan.py" = [
     "PLC0415", # Lazy imports in lifespan

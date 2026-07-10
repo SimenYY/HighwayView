@@ -4,6 +4,7 @@
 
 /* 变量定义 - 工业控制室配色 */
 :root {
+  color-scheme: dark;
   /* 背景层次 */
   --bg-void: #05080c;
   --bg-0: #0a0f16;
@@ -54,6 +55,7 @@
 
 /* ── 亮色主题 ─────────────────────────── */
 [data-theme="light"] {
+  color-scheme: light;
   --bg-void: #eef1f5;
   --bg-0: #f4f6f9;
   --bg-1: #ffffff;
@@ -251,7 +253,7 @@ body::before {
   font-size: 13px;
   font-weight: 500;
   color: var(--text-1);
-  transition: all 0.2s;
+  transition: background-color 0.2s, color 0.2s, border-color 0.2s, box-shadow 0.2s;
   margin-bottom: 4px;
   border: 1px solid transparent;
   position: relative;
@@ -389,7 +391,7 @@ body::before {
   font-family: var(--mono);
   font-size: 12px;
   color: var(--text-0);
-  transition: all 0.2s ease;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
   outline: none;
 }
 .search-input::placeholder { color: var(--text-2); }
@@ -496,7 +498,7 @@ body::before {
   background: var(--bg-2);
   color: var(--text-1);
   cursor: pointer;
-  transition: all 0.2s;
+  transition: background-color 0.2s, color 0.2s, border-color 0.2s, box-shadow 0.2s;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -708,6 +710,7 @@ body::before {
   letter-spacing: 1.5px;
   text-transform: uppercase;
   color: var(--text-0);
+  text-wrap: balance;
 }
 
 .card-body { 
@@ -719,7 +722,7 @@ body::before {
    ════════════════════════════════════════════════════════════════════════════ */
 .dashboard-charts {
   display: grid;
-  grid-template-columns: 2fr 3fr;
+  grid-template-columns: repeat(2, 1fr);
   gap: 16px;
   margin-bottom: 16px;
 }
@@ -781,7 +784,7 @@ th.sort-arrow.active { opacity: 1; color: var(--accent); }
   gap: 16px;
   position: relative;
   overflow: hidden;
-  transition: all 0.3s ease;
+  transition: border-color 0.3s ease, transform 0.3s ease, box-shadow 0.3s ease;
 }
 
 .device-stat-card::before {
@@ -809,7 +812,7 @@ th.sort-arrow.active { opacity: 1; color: var(--accent); }
   width: 3px;
   height: 100%;
   background: var(--border-hi);
-  transition: all 0.3s ease;
+  transition: background-color 0.3s ease, box-shadow 0.3s ease;
 }
 
 .device-stat-card:hover::after {
@@ -857,6 +860,7 @@ th.sort-arrow.active { opacity: 1; color: var(--accent); }
   color: var(--text-0);
   line-height: 1;
   margin-bottom: 4px;
+  font-variant-numeric: tabular-nums;
 }
 
 .device-stat-label {
@@ -1012,13 +1016,13 @@ td {
   font-size: 13px;
   color: var(--text-1);
   vertical-align: middle;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
 }
 
 /* 表格行悬停效果 - 发光边框 */
 tr {
   position: relative;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
   animation: rowFadeIn 0.4s ease-out both;
 }
 
@@ -1037,7 +1041,7 @@ tr::before {
   width: 2px;
   height: 100%;
   background: transparent;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease, box-shadow 0.2s ease;
   z-index: 1;
 }
 
@@ -1121,7 +1125,7 @@ td .device-name::before {
   text-transform: uppercase;
   border: 1px solid;
   position: relative;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .badge::before {
@@ -1296,7 +1300,7 @@ td .device-name::before {
   padding: 14px 18px;
   position: relative;
   overflow: hidden;
-  transition: all 0.3s;
+  transition: border-color 0.3s, transform 0.3s, box-shadow 0.3s;
 }
 
 .stat-card:hover {
@@ -1365,6 +1369,7 @@ td .device-name::before {
   font-weight: 700;
   color: var(--text-0);
   text-shadow: 0 0 10px rgba(255, 255, 255, 0.1);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ════════════════════════════════════════════════════════════════════════════
@@ -1382,6 +1387,7 @@ td .device-name::before {
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.3s;
+  overscroll-behavior: contain;
 }
 
 .modal-overlay.show { 
@@ -1424,6 +1430,7 @@ td .device-name::before {
   letter-spacing: 1px;
   text-transform: uppercase;
   color: var(--accent);
+  text-wrap: balance;
 }
 
 .modal-close {
@@ -1496,8 +1503,10 @@ td .device-name::before {
   resize: vertical; 
 }
 
-.form-select { 
-  cursor: pointer; 
+.form-select {
+  cursor: pointer;
+  background-color: var(--bg-0);
+  color: var(--text-0);
 }
 
 .form-select option { 
@@ -1779,7 +1788,7 @@ td .device-name::before {
   padding: 20px;
   position: relative;
   overflow: hidden;
-  transition: all 0.3s;
+  transition: border-color 0.3s, transform 0.3s, box-shadow 0.3s;
 }
 
 .plugin-card::before {
@@ -2128,6 +2137,11 @@ td .device-name::before {
 /* ════════════════════════════════════════════════════════════════════════════
    无障碍 - 键盘焦点样式
    ════════════════════════════════════════════════════════════════════════════ */
+/* 触摸优化 - 消除双击缩放延迟 */
+.btn, .btn-ping, .nav-item, .modal-close, .notif-bell, .notif-clear, .toast-undo, .log-tab {
+  touch-action: manipulation;
+}
+
 .nav-item:focus-visible,
 .btn:focus-visible,
 .btn-ping:focus-visible,
@@ -2599,4 +2613,57 @@ td .device-name::before {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   表单辅助类（静态字段 / 提示 / 别名开关）
+   ═══════════════════════════════════════════════════════════════════════════ */
+.form-static {
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--text-0);
+  background: var(--bg-0);
+  border: 1px solid var(--border-dim);
+  border-radius: var(--radius);
+  padding: 9px 12px;
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+}
+
+.form-hint {
+  font-size: 11px;
+  color: var(--text-2);
+  margin-top: 6px;
+  line-height: 1.5;
+}
+
+/* 表格内副信息（如已映射别名） */
+.cell-sub {
+  font-size: 11px;
+  color: var(--text-2);
+  margin-top: 2px;
+}
+
+/* 流转表单 - 使用点位别名映射开关 */
+.alias-check-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--text-1);
+}
+.alias-check-row .device-checkbox { margin: 0; }
+.alias-check-row span { user-select: none; }
+
+.alias-check-hint {
+  font-size: 11px;
+  color: var(--text-2);
+  margin-top: 6px;
+  margin-left: 26px;
+  line-height: 1.5;
 }

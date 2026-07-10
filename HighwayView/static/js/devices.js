@@ -407,15 +407,19 @@ async function showCreateDevice(fillConfig) {
   const initPort = fillConfig?.port || 5000;
   const initTasks = fillConfig?.tasks;
   openModal('新建设备', `
-    <div class="form-group"><label class="form-label">名称 <span style="color:var(--danger)">*</span></label><input class="form-input" id="dev-name" placeholder="输入设备名称"></div>
-    <div class="form-group"><label class="form-label">设备驱动 <span style="color:var(--danger)">*</span></label>
-      <select class="form-select" id="dev-protocol" onchange="onIfaceChange(true)">${buildInterfaceOptions('')}</select></div>
+    <div class="form-group"><label class="form-label" for="dev-name">名称 <span style="color:var(--danger)">*</span></label><input class="form-input" id="dev-name" name="name" placeholder="输入设备名称…" autocomplete="off"></div>
+    <div class="form-group"><label class="form-label" for="dev-protocol">设备驱动 <span style="color:var(--danger)">*</span></label>
+      <select class="form-select" id="dev-protocol" name="protocol_type" onchange="onIfaceChange(true)">${buildInterfaceOptions('')}</select></div>
     <div id="dev-config-hint" style="margin-bottom:12px"></div>
     <div class="form-row" style="display:grid;grid-template-columns:1fr 120px;gap:12px">
-      <div class="form-group"><label class="form-label">设备地址 <span style="color:var(--danger)">*</span></label><input class="form-input" id="dev-host" placeholder="192.168.1.100" value="${initHost}"></div>
-      <div class="form-group"><label class="form-label">端口 <span style="color:var(--danger)">*</span></label><input class="form-input" id="dev-port" type="number" placeholder="5000" value="${initPort}"></div>
+      <div class="form-group"><label class="form-label" for="dev-host">设备地址 <span style="color:var(--danger)">*</span></label><input class="form-input" id="dev-host" name="host" placeholder="192.168.1.100…" value="${initHost}" autocomplete="off"></div>
+      <div class="form-group"><label class="form-label" for="dev-port">端口 <span style="color:var(--danger)">*</span></label><input class="form-input" id="dev-port" name="port" type="number" placeholder="5000…" value="${initPort}" autocomplete="off"></div>
     </div>
-    <div class="form-group"><label class="form-label">轮询间隔 (秒)</label><input class="form-input" id="dev-poll" type="number" value="5" min="1"></div>
+    <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+      <div class="form-group"><label class="form-label" for="dev-series">SERIES</label><input class="form-input" id="dev-series" name="series" placeholder="设备产品型号（物联智控接入用）…" autocomplete="off"></div>
+      <div class="form-group"><label class="form-label" for="dev-sn">SN</label><input class="form-input" id="dev-sn" name="sn" placeholder="设备唯一标识（物联智控接入用）…" autocomplete="off"></div>
+    </div>
+    <div class="form-group"><label class="form-label" for="dev-poll">轮询间隔 (秒)</label><input class="form-input" id="dev-poll" name="poll_interval" type="number" value="5" min="1" autocomplete="off"></div>
   `, `<button type="button" class="btn" onclick="closeModal()">取消</button><button type="button" class="btn btn-primary" onclick="createDevice()">创建</button>`);
   onIfaceChange(true);
   if (fillConfig) {
@@ -431,15 +435,20 @@ async function showCreateDevice(fillConfig) {
 
 async function createDevice() {
   try {
+    const config = {
+      host: document.getElementById('dev-host').value,
+      port: parseInt(document.getElementById('dev-port').value, 10) || 5000,
+      tasks: getSelectedTasks(),
+    };
+    const series = document.getElementById('dev-series').value.trim();
+    const sn = document.getElementById('dev-sn').value.trim();
+    if (series) config.series = series;
+    if (sn) config.sn = sn;
     await api('/devices', { method: 'POST', body: {
       name: document.getElementById('dev-name').value,
       protocol_type: document.getElementById('dev-protocol').value,
-      config: {
-        host: document.getElementById('dev-host').value,
-        port: parseInt(document.getElementById('dev-port').value) || 5000,
-        tasks: getSelectedTasks(),
-      },
-      poll_interval: parseInt(document.getElementById('dev-poll').value) || 5,
+      config,
+      poll_interval: parseInt(document.getElementById('dev-poll').value, 10) || 5,
     }});
     closeModal(); toast(`设备「${document.getElementById('dev-name').value}」创建成功`); loadDevices();
   } catch (e) { toast(e.message, 'error'); }
@@ -452,16 +461,20 @@ async function showEditDevice(id) {
   const driverName = iface ? formatDriverName(iface) : d.protocol_type;
   const cfg = d.config || {};
   openModal('编辑设备', `
-    <div class="form-group"><label class="form-label">名称</label><input class="form-input" id="dev-name" value="${esc(d.name)}"></div>
+    <div class="form-group"><label class="form-label" for="dev-name">名称</label><input class="form-input" id="dev-name" name="name" value="${esc(d.name)}" autocomplete="off"></div>
     <div class="form-group"><label class="form-label">设备驱动</label><div class="mono" style="padding:8px;background:var(--bg-2);border-radius:var(--radius);font-size:12px">${esc(driverName)} ${iface ? `(${esc(iface.transport.toUpperCase())})` : ''}</div></div>
     <div id="dev-config-hint" style="margin-bottom:12px"></div>
     <div class="form-row" style="display:grid;grid-template-columns:1fr 120px;gap:12px">
-      <div class="form-group"><label class="form-label">设备地址</label><input class="form-input" id="dev-host" value="${esc(cfg.host || '')}"></div>
-      <div class="form-group"><label class="form-label">端口</label><input class="form-input" id="dev-port" type="number" value="${cfg.port || 5000}"></div>
+      <div class="form-group"><label class="form-label" for="dev-host">设备地址</label><input class="form-input" id="dev-host" name="host" value="${esc(cfg.host || '')}" autocomplete="off"></div>
+      <div class="form-group"><label class="form-label" for="dev-port">端口</label><input class="form-input" id="dev-port" name="port" type="number" value="${cfg.port || 5000}" autocomplete="off"></div>
     </div>
-    <div class="form-group"><label class="form-label">轮询间隔 (秒)</label><input class="form-input" id="dev-poll" type="number" value="${d.poll_interval}"></div>
-    <div class="form-group"><label class="form-label">启用状态</label>
-      <select class="form-select" id="dev-enabled"><option value="true" ${d.enabled?'selected':''}>是</option><option value="false" ${!d.enabled?'selected':''}>否</option></select></div>
+    <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+      <div class="form-group"><label class="form-label" for="dev-series">SERIES</label><input class="form-input" id="dev-series" name="series" value="${esc(cfg.series || '')}" placeholder="设备产品型号（物联智控接入用）…" autocomplete="off"></div>
+      <div class="form-group"><label class="form-label" for="dev-sn">SN</label><input class="form-input" id="dev-sn" name="sn" value="${esc(cfg.sn || '')}" placeholder="设备唯一标识（物联智控接入用）…" autocomplete="off"></div>
+    </div>
+    <div class="form-group"><label class="form-label" for="dev-poll">轮询间隔 (秒)</label><input class="form-input" id="dev-poll" name="poll_interval" type="number" value="${d.poll_interval}" autocomplete="off"></div>
+    <div class="form-group"><label class="form-label" for="dev-enabled">启用状态</label>
+      <select class="form-select" id="dev-enabled" name="enabled"><option value="true" ${d.enabled?'selected':''}>是</option><option value="false" ${!d.enabled?'selected':''}>否</option></select></div>
   `, `<button type="button" class="btn" onclick="closeModal()">取消</button><button type="button" class="btn btn-primary" onclick="updateDevice('${id}')">保存</button>`);
   // 渲染采集任务勾选列表，并按已保存的 tasks 预选
   onIfaceChange(false, d.protocol_type);
@@ -476,14 +489,19 @@ async function showEditDevice(id) {
 
 async function updateDevice(id) {
   try {
+    const config = {
+      host: document.getElementById('dev-host').value,
+      port: parseInt(document.getElementById('dev-port').value, 10) || 5000,
+      tasks: getSelectedTasks(),
+    };
+    const series = document.getElementById('dev-series').value.trim();
+    const sn = document.getElementById('dev-sn').value.trim();
+    if (series) config.series = series;
+    if (sn) config.sn = sn;
     await api('/devices/' + id, { method: 'PUT', body: {
       name: document.getElementById('dev-name').value,
-      config: {
-        host: document.getElementById('dev-host').value,
-        port: parseInt(document.getElementById('dev-port').value) || 5000,
-        tasks: getSelectedTasks(),
-      },
-      poll_interval: parseInt(document.getElementById('dev-poll').value) || 5,
+      config,
+      poll_interval: parseInt(document.getElementById('dev-poll').value, 10) || 5,
       enabled: document.getElementById('dev-enabled').value === 'true',
     }});
     closeModal(); toast(`设备「${document.getElementById('dev-name').value}」更新成功`); loadDevices();
@@ -500,6 +518,8 @@ async function copyDevice(id) {
   onIfaceChange(false);
   document.getElementById('dev-host').value = d.config?.host || '192.168.1.100';
   document.getElementById('dev-port').value = d.config?.port || 5000;
+  document.getElementById('dev-series').value = d.config?.series || '';
+  document.getElementById('dev-sn').value = d.config?.sn || '';
   if (srcTasks) {
     document.querySelectorAll('.task-checkbox').forEach(cb => {
       cb.checked = srcTasks.includes(cb.value);

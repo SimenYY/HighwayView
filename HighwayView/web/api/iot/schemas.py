@@ -66,8 +66,33 @@ class DataPointResponse(BaseModel):
     value: float | None
     raw_value: str | None
     updated_at: datetime | None
+    mapping: dict[str, Any] | None = None
 
     model_config = {"from_attributes": True}
+
+
+class DataPointDetailResponse(DataPointResponse):
+    """Cross-device aggregated data point view (数据点位 page)."""
+
+    device_name: str
+    device_protocol_type: str
+    # True when mapping.alias is set (已映射)
+    mapped: bool
+
+
+class DataPointUpdate(BaseModel):
+    """Update a data point's mapping / metadata.
+
+    Points are auto-discovered and read-only for value, but operators may
+    attach a downstream mapping (canonical alias + optional topic) and tweak
+    the display unit.
+    """
+
+    mapping: dict[str, Any] | None = Field(
+        None,
+        description='点位映射配置, e.g. {"alias": "cms.brightness", "topic": "..."}',
+    )
+    unit: str | None = Field(None, description="显示单位 (可选)")
 
 
 # Pipeline schemas

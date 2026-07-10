@@ -142,6 +142,17 @@ class DataPoint(Base):
     value: Mapped[float | None] = mapped_column(Float, nullable=True)
     raw_value: Mapped[str | None] = mapped_column(Text, nullable=True)
     updated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Per-point mapping for downstream data flow.
+    # Stored as {"alias": "<canonical name>", "topic": "<optional MQTT topic>"}.
+    # A point is considered "mapped" (已映射) when mapping.alias is set.
+    # Pipelines can opt into "use_point_aliases" to auto-build their point_mapping
+    # from these canonical aliases, so mapping is defined once and reused everywhere.
+    mapping: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON,
+        nullable=True,
+        default=None,
+        comment="点位映射配置: {alias, topic}（用于数据流转时重命名/路由）",
+    )
 
     device: Mapped[Device] = relationship(back_populates="points")
 

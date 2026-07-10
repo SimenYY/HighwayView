@@ -4,7 +4,7 @@ import asyncio
 import json
 from typing import Any
 
-import paho.mqtt.client as mqtt
+import aiomqtt
 
 from HighwayView.protocols.base import ProtocolAdapter
 
@@ -13,10 +13,9 @@ class MQTTAdapter(ProtocolAdapter):
     """MQTT protocol adapter for IoT devices."""
 
     def __init__(self) -> None:
-        self.client: mqtt.Client | None = None
+        self.client: aiomqtt.Client | None = None
         self.config: dict[str, Any] | None = None
         self.connected = False
-        self.subscriptions: dict[str, Any] = {}
 
     async def connect(self, config: dict[str, Any]) -> bool:
         """Connect to MQTT broker."""
@@ -26,13 +25,14 @@ class MQTTAdapter(ProtocolAdapter):
         username = config.get("username")
         password = config.get("password")
 
-        self.client = mqtt.Client(protocol=mqtt.MQTTv311)
-        if username:
-            self.client.username_pw_set(username, password)
-
         try:
-            self.client.connect(host, port, keepalive=60)
-            self.client.loop_start()
+            self.client = aiomqtt.Client(
+                hostname=host,
+                port=port,
+                username=username,
+                password=password,
+            )
+            await self.client.__aenter__()
             self.connected = True
             return True
         except Exception:
@@ -41,33 +41,30 @@ class MQTTAdapter(ProtocolAdapter):
     async def disconnect(self) -> None:
         """Disconnect from MQTT broker."""
         if self.client:
-            self.client.loop_stop()
-            self.client.disconnect()
+            await self.client.__aexit__(None, None, None)
             self.connected = False
 
     async def read(self, point_config: dict[str, Any]) -> Any:
-        """Subscribe to MQTT topic and return last message."""
+        """Subscribe to MQTT topic and return first message."""
         if not self.client:
             return None
         topic = point_config.get("topic")
         if not topic:
             return None
 
-        future: asyncio.Future[Any] = asyncio.Future()
+        await self.client.subscribe(topic)
 
-        def on_message(client: Any, userdata: Any, msg: Any) -> None:
-            if msg.topic == topic and not future.done():
+        async def _wait_for_message() -> Any:
+            async for message in self.client.messages:  # type: ignore[union-attr]
+                payload = message.payload.decode()
                 try:
-                    payload = json.loads(msg.payload.decode())
-                    future.set_result(payload)
+                    return json.loads(payload)
                 except Exception:
-                    future.set_result(msg.payload.decode())
-
-        self.client.on_message = on_message
-        self.client.subscribe(topic)
+                    return payload
+            return None  # unreachable — messages iterator is infinite
 
         try:
-            return await asyncio.wait_for(future, timeout=10.0)
+            return await asyncio.wait_for(_wait_for_message(), timeout=10.0)
         except TimeoutError:
             return None
 
@@ -81,7 +78,7 @@ class MQTTAdapter(ProtocolAdapter):
 
         try:
             payload = json.dumps(value) if not isinstance(value, str) else value
-            self.client.publish(topic, payload)
+            await self.client.publish(topic, payload=payload)
             return True
         except Exception:
             return False

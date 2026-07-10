@@ -17,15 +17,43 @@ import asyncio
 import contextlib
 import logging
 from collections.abc import Callable
+from datetime import datetime
 from typing import Any
 
 from highway_sdk.core.device import BaseDevice
 from highway_sdk.core.tags import BaseTags
 from highway_sdk.core.transport import Transport
+from pydantic import BaseModel
 
 from HighwayView.drivers.base import DeviceDriver
 
 logger = logging.getLogger(__name__)
+
+
+def _normalize_sdk_value(value: Any) -> Any:
+    """Recursively convert highway_sdk return values to JSON-safe types.
+
+    highway_sdk v5 ``get_xxx`` methods return ``dict`` s that may contain
+    nested pydantic models (e.g. ``CmsPlayItem``) and ``datetime`` objects.
+    The driver forwards values downstream to the DB layer and the WebSocket
+    broadcast, both of which require JSON-serializable structures. We
+    normalize once, here, so every consumer gets clean data.
+
+    The previous SDK generation returned flat ``BaseTags`` (primitive
+    fields only); v5 enriches results with structured sub-objects. This
+    helper is what makes the upgrade transparent to the rest of the stack.
+    """
+    if isinstance(value, BaseModel):
+        return {
+            k: _normalize_sdk_value(v) for k, v in value.model_dump().items()
+        }
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, dict):
+        return {k: _normalize_sdk_value(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple, set)):
+        return [_normalize_sdk_value(v) for v in value]
+    return value
 
 
 class HighwaySDKDriver(DeviceDriver):
@@ -83,35 +111,25 @@ class HighwaySDKDriver(DeviceDriver):
         return self._push_mode and not self._pull_mode
 
     async def connect(self) -> bool:
-        """建立设备连接并检测通信模式。"""
+        """建立设备连接并检测通信模式。
+
+        使用 highway_sdk v5 官方工厂函数 ``connect_device`` 完成
+        ``Transport`` 创建、连接与 ``BaseDevice`` 构造，避免直接依赖
+        内部构造细节，提升对 SDK 后续小版本升级的兼容性。
+        """
         try:
-            # 创建设备实例
-            from highway_sdk.vendors.registry import registry
+            # 通过 v5 公共 API 创建并连接设备
+            from highway_sdk.vendors import connect_device
 
-            metadata = registry.get(self._vendor)
-            device_cls = metadata.device_class
-
-            # 解析字符串类引用
-            if isinstance(device_cls, str):
-                import importlib
-
-                module_path, class_name = device_cls.rsplit(".", 1)
-                module = importlib.import_module(module_path)
-                device_cls = getattr(module, class_name)
-
-            # 创建传输层
-            self._transport = Transport(
+            self._device = await connect_device(
+                self._vendor,
                 self._host,
                 self._port,
                 timeout=self._config.get("timeout", 3.0),
                 auto_reconnect=self._config.get("auto_reconnect", False),
             )
-
-            # 建立连接
-            await self._transport.connect()
-
-            # 创建设备实例
-            self._device = device_cls(self._transport)
+            # 保留传输层引用，供 is_connected / cleanup / 原始监听使用
+            self._transport = self._device.transport
 
             # 检测设备能力
             self._detect_capabilities()
@@ -244,8 +262,9 @@ class HighwaySDKDriver(DeviceDriver):
 
     def _on_push_data(self, data: dict[str, Any] | BaseTags) -> None:
         """处理推送数据。"""
-        # 转换为字典
+        # 转换为字典并归一化（v5 可能携带嵌套 pydantic / datetime）
         tags_dict = data.model_dump() if isinstance(data, BaseTags) else data
+        tags_dict = _normalize_sdk_value(tags_dict)
 
         # 更新缓存
         self._last_tags.update(tags_dict)
@@ -317,11 +336,17 @@ class HighwaySDKDriver(DeviceDriver):
                 method = getattr(self._device, method_name)
                 result = await method()
 
-                # 转换结果
+                # 归一化 v5 结构化返回（嵌套 pydantic / datetime → JSON 安全）
                 if isinstance(result, BaseTags):
-                    tags_dict = result.model_dump()
-                    self._last_tags.update(tags_dict)
-                    return tags_dict.get(point_address, tags_dict)
+                    # 旧版残留路径：BaseTags 已是空基类，转 dict 兜底
+                    result = result.model_dump()
+                result = _normalize_sdk_value(result)
+
+                # 转换结果
+                if isinstance(result, dict):
+                    self._last_tags.update(result)
+                    return result.get(point_address, result)
+                self._last_tags[point_address] = result
                 return result
 
             except Exception as e:
@@ -353,10 +378,12 @@ class HighwaySDKDriver(DeviceDriver):
                 method = getattr(self._device, method_name)
                 result = await method(value)
 
-                # 检查操作结果
+                # 检查操作结果（兼容 v5 可能返回结构化结果的情况）
                 if isinstance(result, BaseTags):
                     tags_dict = result.model_dump()
                     return tags_dict.get("is_ok", True)
+                if isinstance(result, dict):
+                    return result.get("is_ok", True)
 
                 return True
 

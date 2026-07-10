@@ -3,7 +3,8 @@
 const pageTitleMap = {
   'dashboard': '仪表盘',
   'devices': '设备管理',
-  'pipelines': '数据管道',
+  'points': '数据点位',
+  'pipelines': '数据流转',
   'plugins': '插件管理',
   'logs': '系统日志'
 };
@@ -60,6 +61,7 @@ function navigateTo(item) {
 function loadPageData(page) {
   if (page === 'dashboard') loadDashboard();
   else if (page === 'devices') loadDevices();
+  else if (page === 'points') loadDataPoints();
   else if (page === 'pipelines') loadPipelines();
   else if (page === 'plugins') loadPlugins();
   else if (page === 'logs') loadLogs();
