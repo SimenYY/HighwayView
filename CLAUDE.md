@@ -12,6 +12,8 @@ HighwayView is an IoT platform for highway monitoring devices, supporting multip
 - Batch write queue for 1000+ device scalability (~10 DB writes/sec)
 - SQLite WAL mode for concurrent read/write
 - Data pipeline (MQTT/Kafka/Webhook forwarding; no eval expressions)
+- Device auto-discovery (CIDR port scan + 5-vendor parallel probe)
+- Alert engine (threshold rules + responsibility-chain escalation + notification dispatch)
 
 ## Hard Rules
 
@@ -24,19 +26,21 @@ HighwayView is an IoT platform for highway monitoring devices, supporting multip
 - **Device Model**: Device stores `protocol_type` directly (no template layer); creation is 1-step (select interface + ip + port)
 - **Collection Tasks**: `config.tasks` is a string list selecting which `get_*` methods to poll. If set, both `DeviceManager._auto_discover_points` and `HighwaySDKDriver.poll_all_points` filter by it. If empty/missing, all `get_*` methods are used. Edit panel must pre-check based on existing `config.tasks`.
 - **CMS Naming**: All 情报板/可变信息标志 protocol types use `cms_*` prefix (e.g., `cms_dianming`). `vms_*` is legacy and migrated to `cms_*` via Alembic.
-- **Pipeline**: `forward_mqtt` / `forward_kafka` / `forward_webhook` actions (broker+port+topic / HTTP callback); no eval expressions
+- **Pipeline**: `action.type` = `mqtt` / `kafka` / `webhook` (NOT `forward_*` — engine only recognizes bare type names); no eval expressions
 - **Pipeline Point Mapping**: Two independent mechanisms — do NOT conflate:
-  - `point_mapping` = explicit whitelist `{local_name: out_name}`: only listed points forwarded, renamed
-  - `use_point_aliases=true` = reuse each `DataPoint.mapping.alias`; points WITH alias renamed, points WITHOUT alias pass through unchanged
-  - Both set → explicit `point_mapping` wins (rename merge, explicit overrides). Alias built per **real source `device_id`** (an "all-devices" pipeline still applies aliases)
+    - `point_mapping` = explicit whitelist `{local_name: out_name}`: only listed points forwarded, renamed
+    - `use_point_aliases=true` = reuse each `DataPoint.mapping.alias`; points WITH alias renamed, points WITHOUT alias pass through unchanged
+    - Both set → explicit `point_mapping` wins (rename merge, explicit overrides). Alias built per **real source `device_id`** (an "all-devices" pipeline still applies aliases)
+- **Alert Engine**: `AlertEngine` wired in `lifespan.py` (start/stop with app). Evaluates enabled `AlertRule`s every 30s against latest DB state; fires deduplicated `AlertEvent`; escalates un-acked alerts after 30min via responsibility chain. Webhook channel uses httpx (lazy import).
+- **Device Scanner**: `scanner.py` is pure-async, DB-independent; scan tasks stored in module-level dict (in-memory, lost on restart). Only 1 concurrent scan allowed (returns 409). Two phases: TCP port scan (Semaphore 50) → 5-vendor parallel probe via `get_brightness`.
 
 ### Safety
 
 - **Device Queries**: Always use `selectinload(Device.points)` to preload points
-- **Data Points**: Auto-discovered from device interface on start (`get_*` method name sans `get_` = point name); `_write_batch` uses upsert (auto-creates unknown tags, never silently drop data). Each point has a `mapping` JSON field `{alias, topic, unit}` for flow rename/routing, edited via `PATCH /api/iot/data-points/{id}`
+- **Data Points**: highway-sdk v6 `get_*` returns `CmsTags`; driver calls `.flatten()` → flat `dict[str, int|float|str]` (e.g. `brightness`, `text_0`, `font_0`). `_auto_discover_points` is a no-op for CMS (only logs available tasks); points auto-created by `_write_batch` upsert on first poll. Each point has a `mapping` JSON field `{alias, topic, unit}` for flow rename/routing, edited via `PATCH /api/iot/data-points/{id}`
 - **Logs**: `DeviceLog` has `level` field (info/warning/error); API supports `device_id`+`level`+`start_time`+`end_time` filtering
 - **No Bare SQL**: Use SQLAlchemy ORM, never raw SQL strings
-- **Device Status**: Two independent statuses - `driver_running` (runtime, from DeviceManager.tasks) and `reachable` (DB field, updated by ping endpoint)
+- **Device Status**: Three statuses - `driver_running` (runtime, from DeviceManager.tasks), `reachable` (DB field, TCP ping), `ip_reachable` (DB field, auto reachability check)
 
 ### Operations
 
@@ -49,7 +53,7 @@ HighwayView is an IoT platform for highway monitoring devices, supporting multip
 - **XSS Prevention**: Always wrap user data with `esc()` before rendering into HTML
 - **Safe Numbers**: Use `fmtValue(val, digits)` — never `.toFixed()` directly on raw values
 - **Loading States**: `showSkeleton(elementId, rows)` for skeleton placeholders during data fetch
-- **API Clients**: `api(path)` for IoT endpoints; `pluginApi(path)` for plugin endpoints (different base paths)
+- **API Clients**: `api(path)` for IoT endpoints (single base path; plugin system removed)
 - **Cache Busting**: Static assets versioned via `?v=N` query param; bump on any CSS/JS change
 - **Accessibility**: All `<button>` must have `type="button"`; interactive elements need `role`/`aria-label`; SVGs inside controls need `aria-hidden="true"`
 - **Grandma-Friendly UI**: Driver names must be Chinese (`formatDriverName` in devices.js maps `cms_dianming`→`可变信息标志-电明`); data point labels via `TASK_LABELS` in `views.py` (`brightness`→`亮度及控制方式`). Never show raw English identifiers to end users.
@@ -59,12 +63,12 @@ HighwayView is an IoT platform for highway monitoring devices, supporting multip
 
 ### API Routes
 
-| Route Prefix       | Module                | Description                                       |
-| ------------------ | --------------------- | ------------------------------------------------- |
-| `/api/iot/`        | `web/api/iot/`        | Devices, data points, pipelines, logs, interfaces |
-| `/api/echo/`       | `web/api/echo/`       | Echo test endpoints                               |
-| `/api/dummy/`      | `web/api/dummy/`      | Dummy CRUD endpoints                              |
-| `/api/monitoring/` | `web/api/monitoring/` | Health checks, metrics                            |
+| Route Prefix       | Module                | Description                                                                 |
+| ------------------ | --------------------- | --------------------------------------------------------------------------- |
+| `/api/iot/`        | `web/api/iot/`        | Devices, data points, pipelines, logs, interfaces, alerts, device discovery |
+| `/api/echo/`       | `web/api/echo/`       | Echo test endpoints                                                         |
+| `/api/dummy/`      | `web/api/dummy/`      | Dummy CRUD endpoints                                                        |
+| `/api/monitoring/` | `web/api/monitoring/` | Health checks, metrics                                                      |
 
 ### Environment Variables
 
@@ -79,16 +83,18 @@ HighwayView is an IoT platform for highway monitoring devices, supporting multip
 
 ### Key Directories
 
-| Directory                | Purpose                                                  |
-| ------------------------ | -------------------------------------------------------- |
-| `HighwayView/drivers/`   | Device drivers implementing DeviceDriver interface       |
-| `HighwayView/iot/`       | Core IoT components (DeviceManager, DeviceTask, engines) |
-| `HighwayView/protocols/` | Legacy protocol adapters (keep for backward compat)      |
-| `HighwayView/static/`    | Frontend SPA: index.html + css/ + js/ (no bundler)       |
-| `scripts/`               | Deployment scripts (pack.bat, install.bat, run.bat)      |
+| Directory                | Purpose                                                                   |
+| ------------------------ | ------------------------------------------------------------------------- |
+| `HighwayView/drivers/`   | Device drivers implementing DeviceDriver interface                        |
+| `HighwayView/iot/`       | Core IoT: DeviceManager, DeviceTask, PipelineEngine, AlertEngine, scanner |
+| `HighwayView/protocols/` | Legacy protocol adapters (keep for backward compat)                       |
+| `HighwayView/static/`    | Frontend SPA: index.html + css/ + js/ (no bundler)                        |
+| `scripts/`               | Deployment scripts (pack.bat, install.bat, run.bat)                       |
+| `deliverables/`          | Product strategy: PRD, roadmap docs                                       |
 
 ## Deep Docs
 
+- [docs/architecture.md](docs/architecture.md) — System architecture & data flow (for newcomers)
 - [README_zh.md](README_zh.md) — Full setup guide (Chinese)
 - [README.md](README.md) — Full setup guide (English)
 
@@ -100,7 +106,7 @@ HighwayView is an IoT platform for highway monitoring devices, supporting multip
 - Redis version conflicts between highway-sdk and platform
 - Complex TCP frame structures cannot be reliably configured through UI
 - `HIGHWAYVIEW_RELOAD=True` triggers WatchFiles reload on any file change; on Windows can crash (STATUS_DLL_NOT_FOUND); set to `false` for stable operation
-- highway-sdk v5: connect via `connect_device(vendor, host, port, ...)` from `highway_sdk.vendors` (builds Transport + BaseDevice); `get_*` return **nested pydantic objects** (e.g. `CmsPlayItem`) — always pass through `_normalize_sdk_value()` before JSON/WebSocket/DB serialization; `BaseTags` is deprecated/empty; v5 has **no** `push_mode`/`subscribe`/`listen`/`parse_push_data` (legacy push code is dead — graceful no-op)
+- highway-sdk v6: connect via `connect_device(vendor, host, port, ...)` from `highway_sdk.vendors`; `get_*` return `CmsTags` (pydantic) — call `.flatten()` via driver's `_flatten_result()` to get flat `dict[str, int|float|str]` (e.g. `brightness`, `text_0`, `font_0`, `timestamp`); no `_normalize_sdk_value()` anymore; `BaseTags` deprecated; v6 has **no** `push_mode`/`subscribe`/`listen`/`parse_push_data` (legacy push code is dead — graceful no-op)
 
 ## Versioning
 
