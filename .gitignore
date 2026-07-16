@@ -12,6 +12,16 @@ env/
 # IDE 配置
 .idea/
 .vscode/
+.trae/
+
+# 临时测试 payload（手动 curl 调试用，勿提交）
+/dev_nocfg.json
+/pipe_r5.json
+/rule_wh*.json
+
+# 一次性设计分析草稿（结论已沉淀进 docs/ 或代码）
+/nav-ia-redesign.md
+/overview.md
 
 # 工具生成文件
 .workbuddy/
