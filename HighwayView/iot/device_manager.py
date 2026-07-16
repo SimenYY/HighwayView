@@ -44,6 +44,26 @@ from HighwayView.drivers.factory import DriverFactory
 from HighwayView.iot.task import DeviceTask
 
 
+def _infer_data_type(value: Any) -> str:
+    """根据 Python 值推断数据点位类型。
+
+    第一性原理：data_type 反映实际 value 的类型，而非硬编码 "float"。
+    bool 必须在 int 前判断（isinstance(True, int) == True）。
+    dict/list 归为 json（走 raw_value 字段，value 置 None）。
+    """
+    if isinstance(value, bool):
+        return "bool"
+    if isinstance(value, int):
+        return "int"
+    if isinstance(value, float):
+        return "float"
+    if isinstance(value, str):
+        return "str"
+    if isinstance(value, (dict, list)):
+        return "json"
+    return "str"
+
+
 async def _probe_reachability(host: str, port: int) -> tuple[bool, bool]:
     """TCP reachability check with secondary IP probe.
 
@@ -372,15 +392,21 @@ class DeviceManager:
                             device_id=device_id,
                             name=tag_addr,
                             address=tag_addr,
-                            data_type="float",
+                            data_type=_infer_data_type(value),
                         )
                         session.add(point)
                         points_map[key] = point
                         created_count += 1
+                    else:
+                        # 更新类型以反映当前值的真实类型
+                        # （避免历史硬编码的 "float" 与实际 str/json 值不一致）
+                        point.data_type = _infer_data_type(value)
 
-                    try:
+                    # value 字段仅存数值类型（DB schema 限定为 Float）；
+                    # str/dict/list 走 raw_value，value 置 None。
+                    if isinstance(value, (bool, int, float)):
                         point.value = float(value)
-                    except (TypeError, ValueError):
+                    else:
                         point.value = None
                     # Store dicts/lists as JSON. default=str handles
                     # datetime and other non-serializable types by calling

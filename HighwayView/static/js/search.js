@@ -169,7 +169,7 @@ function navigateToDevice(id) {
   if (deviceNav) deviceNav.classList.add('active');
   document.querySelectorAll('.page').forEach(el => el.classList.remove('active'));
   document.getElementById('page-devices').classList.add('active');
-  document.getElementById('page-title').textContent = '设备管理';
+  document.getElementById('page-title').textContent = '设备';
   document.getElementById('breadcrumb').textContent = '设备 /';
   loadDevices();
   // small delay to let devices load, then show detail
@@ -185,7 +185,7 @@ function navigateToPipeline(id) {
   if (pipeNav) pipeNav.classList.add('active');
   document.querySelectorAll('.page').forEach(el => el.classList.remove('active'));
   document.getElementById('page-pipelines').classList.add('active');
-  document.getElementById('page-title').textContent = '数据流转';
-  document.getElementById('breadcrumb').textContent = '数据流转 /';
+  document.getElementById('page-title').textContent = '流转';
+  document.getElementById('breadcrumb').textContent = '流转 /';
   loadPipelines();
 }

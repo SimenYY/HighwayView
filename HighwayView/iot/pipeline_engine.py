@@ -54,11 +54,11 @@ class PipelineEngine:
         logger.info("Pipeline engine stopped")
 
     async def forward(self, device_id: str, tags: dict[str, Any]) -> None:
-        """Forward new data to enabled pipelines.
+        """Forward new data to enabled pipelines (device-level batching).
 
-        Called by DeviceManager._handle_data when a device reports new values.
-        Loads enabled pipelines, filters by source_device_id, and forwards
-        each tag via the configured transport (mqtt/kafka/webhook).
+        第一性原理：MQTT/Kafka 主题是设备级的，一次发布 = 一次设备数据
+        快照。每个 pipeline 对每条 forward(device_id, tags) 只发布一次，
+        把映射后的所有点位合并到一个 payload，而非逐点发布。
 
         Point mapping is applied per pipeline:
         - Explicit ``point_mapping`` (if present) acts as a whitelist: only
@@ -119,6 +119,8 @@ class PipelineEngine:
                 rename = {**alias_map, **explicit_map}
                 has_explicit = bool(explicit_map)
 
+                # 第一性原理：收集映射后的所有点位，一次发布（设备级快照）
+                mapped_points: dict[str, Any] = {}
                 for point_name, value in tags.items():
                     if value is None:
                         continue
@@ -132,51 +134,56 @@ class PipelineEngine:
                         mapped_name = alias_map.get(point_name, point_name)
                     else:
                         mapped_name = point_name
+                    mapped_points[mapped_name] = value
 
-                    input_data = json.dumps(
-                        {"point": point_name, "value": value},
-                        default=str,
+                if not mapped_points:
+                    continue
+
+                input_data = json.dumps(
+                    {"device_id": device_id, "points": mapped_points},
+                    default=str,
+                )
+                try:
+                    if action_type == "mqtt":
+                        await self._forward_mqtt(
+                            action, device_id, mapped_points, device_config,
+                        )
+                    elif action_type == "kafka":
+                        await self._forward_kafka(
+                            action, device_id, mapped_points
+                        )
+                    elif action_type == "webhook":
+                        await self._forward_webhook(
+                            action, device_id, mapped_points
+                        )
+                    else:
+                        logger.warning(f"Unknown action type: {action_type}")
+                        continue
+
+                    await self._log_pipeline(
+                        session,
+                        pipeline.id,
+                        device_id,
+                        input_data,
+                        json.dumps(
+                            {"action": action_type, "points": len(mapped_points)}
+                        ),
+                        "success",
                     )
-                    try:
-                        if action_type == "mqtt":
-                            await self._forward_mqtt(
-                                action, device_id, mapped_name, value,
-                                device_config,
-                            )
-                        elif action_type == "kafka":
-                            await self._forward_kafka(
-                                action, device_id, mapped_name, value
-                            )
-                        elif action_type == "webhook":
-                            await self._forward_webhook(
-                                action, device_id, mapped_name, value
-                            )
-                        else:
-                            logger.warning(f"Unknown action type: {action_type}")
-                            continue
-
-                        await self._log_pipeline(
-                            session,
-                            pipeline.id,
-                            device_id,
-                            input_data,
-                            json.dumps({"action": action_type}),
-                            "success",
-                        )
-                    except Exception as e:
-                        logger.error(
-                            f"Pipeline {pipeline.name} forward error "
-                            f"({point_name}): {e}"
-                        )
-                        await self._log_pipeline(
-                            session,
-                            pipeline.id,
-                            device_id,
-                            input_data,
-                            None,
-                            "failed",
-                            str(e),
-                        )
+                except Exception as e:
+                    logger.error(
+                        f"Pipeline {pipeline.name} forward error "
+                        f"({len(mapped_points)} points): {e}"
+                    )
+                    await self._log_pipeline(
+                        session,
+                        pipeline.id,
+                        device_id,
+                        input_data,
+                        None,
+                        "failed",
+                        str(e),
+                    )
 
     async def _build_alias_mapping(
         self, session: Any, device_id: str
@@ -232,15 +239,18 @@ class PipelineEngine:
         self,
         config: dict[str, Any],
         device_id: str,
-        point_name: str,
-        value: Any,
+        points: dict[str, Any],
         device_config: dict[str, Any] | None = None,
     ) -> None:
-        """Forward a data point to MQTT broker.
+        """Forward device data snapshot to MQTT broker (one publish per device).
+
+        第一性原理：MQTT 主题是设备级的，一次 publish = 一次设备数据快照。
+        所有映射后的点位合并到 payload.data 中一次发布，保证同一时刻数据
+        一致性，减少网络往返。
 
         Template 'supaiot': 物联智控平台格式, series/sn fetched from device_config.
         Template 'default' (or unset): 通用 payload.
-        point_name is already mapped by caller.
+        point names are already mapped by caller.
         """
         import aiomqtt  # noqa: PLC0415
 
@@ -269,18 +279,17 @@ class PipelineEngine:
                     "version": version,
                     "time": now.strftime("%Y-%m-%d %H:%M:%S"),
                     "timestamp": int(now.timestamp() * 1000),
-                    "data": {point_name: value},
+                    "data": points,
                 },
                 default=str,
             )
         else:
-            # 通用格式
+            # 通用格式：一次发布设备所有点位
             topic = config.get("topic") or config.get("topic_prefix", "highwayview")
             payload = json.dumps(
                 {
                     "device_id": device_id,
-                    "point_name": point_name,
-                    "value": value,
+                    "data": points,
                     "timestamp": datetime.now(UTC).isoformat(),
                 },
                 default=str,
@@ -290,20 +299,22 @@ class PipelineEngine:
             await client.publish(topic, payload=payload)
         except aiomqtt.MqttError as e:
             self._mqtt_clients.pop(cache_key, None)
-            await client.__aexit__(None, None, None)
+            with contextlib.suppress(Exception):
+                await client.__aexit__(None, None, None)
             raise RuntimeError(
                 f"MQTT publish failed to topic={topic}"
             ) from e
-        logger.debug(f"MQTT published to {topic}: point={point_name}")
+        logger.debug(
+            f"MQTT published to {topic}: {len(points)} points"
+        )
 
     async def _forward_kafka(
         self,
         config: dict[str, Any],
         device_id: str,
-        point_name: str,
-        value: Any,
+        points: dict[str, Any],
     ) -> None:
-        """Forward a data point to Kafka topic."""
+        """Forward device data snapshot to Kafka topic (one send per device)."""
         from aiokafka import AIOKafkaProducer  # noqa: PLC0415
 
         bootstrap = config.get("bootstrap_servers", "localhost:9092")
@@ -325,8 +336,7 @@ class PipelineEngine:
 
         payload = {
             "device_id": device_id,
-            "point_name": point_name,
-            "value": value,
+            "data": points,
             "timestamp": datetime.now(UTC).isoformat(),
         }
         try:
@@ -338,16 +348,17 @@ class PipelineEngine:
             raise RuntimeError(
                 f"Kafka send failed to {bootstrap} topic={topic}"
             ) from e
-        logger.debug(f"Kafka sent to {topic}: point={point_name}")
+        logger.debug(
+            f"Kafka sent to {topic}: {len(points)} points"
+        )
 
     async def _forward_webhook(
         self,
         config: dict[str, Any],
         device_id: str,
-        point_name: str,
-        value: Any,
+        points: dict[str, Any],
     ) -> None:
-        """Forward a data point via HTTP POST webhook."""
+        """Forward device data snapshot via HTTP POST webhook (one request)."""
         import httpx  # noqa: PLC0415
 
         url = config.get("url", "")
@@ -360,8 +371,7 @@ class PipelineEngine:
 
         payload = {
             "device_id": device_id,
-            "point_name": point_name,
-            "value": value,
+            "data": points,
             "timestamp": datetime.now(UTC).isoformat(),
         }
 
@@ -377,7 +387,9 @@ class PipelineEngine:
                     f"Webhook {method} {url} returned {resp.status_code}: "
                     f"{resp.text[:200]}"
                 )
-        logger.debug(f"Webhook {method} {url}: point={point_name} ({resp.status_code})")
+        logger.debug(
+            f"Webhook {method} {url}: {len(points)} points ({resp.status_code})"
+        )
 
     async def _log_pipeline(
         self,

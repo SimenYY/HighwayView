@@ -1,6 +1,16 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["HighwayView*"]
+
+[tool.setuptools.package-data]
+HighwayView = ["static/**/*", "db/migrations/script.py.mako"]
+
 [project]
 name = "HighwayView"
-version = "0.4.0"
+version = "0.5.0"
 requires-python = ">=3.12,<4.0"
 description = ""
 authors = []
@@ -168,6 +178,7 @@ line-length = 88
 "HighwayView/iot/pipeline_engine.py" = [
     "C901",    # forward() dispatch is inherently complex
     "PLR0912", # forward() has many branches (transport types + mapping)
+    "PLR0915", # forward() has many statements (mapping + batch dispatch)
 ]
 "HighwayView/iot/task.py" = [
     "PLC0415", # Lazy imports
@@ -189,6 +200,20 @@ line-length = 88
 ]
 "HighwayView/__main__.py" = [
     "PLC0415", # Conditional import for gunicorn runner
+]
+"HighwayView/iot/scanner.py" = [
+    "PLC0415", # 懒加载可选 highway_sdk
+    "C901",    # scan_network 两阶段扫描复杂度
+]
+"HighwayView/iot/alert_engine.py" = [
+    "PLC0415", # 懒加载可选 httpx
+]
+"HighwayView/web/api/iot/discovery.py" = [
+    "C901",    # import_devices 导入逻辑复杂度
+    "PLR0915", # 导入语句数
+]
+"HighwayView/migrate.py" = [
+    "T201", # CLI 脚本 print
 ]
 
 [tool.ruff.lint.pydocstyle]

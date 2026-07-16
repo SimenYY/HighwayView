@@ -13,6 +13,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from HighwayView.db.models.alerts import AlertSeverity
 from HighwayView.db.models.iot import DeviceStatus, ProtocolType
 
 
@@ -104,7 +105,7 @@ class PipelineCreate(BaseModel):
     action: dict[str, Any] = Field(
         ...,
         description=(
-            'Action config, e.g. {"type":"forward_mqtt",'
+            'Action config, e.g. {"type":"mqtt",'
             '"broker":"...","port":1883,"topic":"..."}'
         ),
     )
@@ -119,7 +120,7 @@ class PipelineUpdate(BaseModel):
     action: dict[str, Any] | None = Field(
         None,
         description=(
-            'Action config, e.g. {"type":"forward_mqtt",'
+            'Action config, e.g. {"type":"mqtt",'
             '"broker":"...","port":1883,"topic":"..."}'
         ),
     )
@@ -173,3 +174,173 @@ class InterfaceInfo(BaseModel):
     config_schema: dict[str, Any]
     data_points: list[dict[str, str]]
     source: str  # "highway_sdk" or "legacy"
+
+
+# Alerting schemas (R1 / R2 / R3)
+class AlertRuleCreate(BaseModel):
+    name: str = Field(..., description="Rule display name")
+    target_type: str = Field("point", description="point | device")
+    target_id: str = Field(..., description="point_id or device_id")
+    metric: str = Field("value", description="value | offline | unreachable")
+    op: str = Field(">", description="> >= < <= == !=")
+    threshold: float = Field(0.0, description="Comparison threshold")
+    severity: AlertSeverity = Field(AlertSeverity.MEDIUM)
+    enabled: bool = Field(True)
+    channels: list[dict[str, Any]] = Field(
+        default_factory=list,
+        description='[{"type":"in_app"}, {"type":"webhook","url":"..."}]',
+    )
+    default_assignee: str | None = Field(None, description="责任链默认指派人")
+
+
+class AlertRuleUpdate(BaseModel):
+    name: str | None = None
+    target_type: str | None = None
+    target_id: str | None = None
+    metric: str | None = None
+    op: str | None = None
+    threshold: float | None = None
+    severity: AlertSeverity | None = None
+    enabled: bool | None = None
+    channels: list[dict[str, Any]] | None = None
+    default_assignee: str | None = None
+
+
+class AlertRuleResponse(BaseModel):
+    id: str
+    name: str
+    target_type: str
+    target_id: str
+    metric: str
+    op: str
+    threshold: float
+    severity: AlertSeverity
+    enabled: bool
+    channels: list[dict[str, Any]]
+    default_assignee: str | None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class AlertEventResponse(BaseModel):
+    id: str
+    rule_id: str
+    device_id: str | None
+    point_id: str | None
+    value: float | None
+    message: str
+    status: str
+    assigned_to: str | None
+    escalated_to: str | None
+    escalated_at: datetime | None
+    acked_at: datetime | None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class NotificationLogResponse(BaseModel):
+    id: str
+    alert_id: str | None
+    channel: str
+    target: str
+    status: str
+    payload_json: dict[str, Any]
+    error: str | None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+# Analytics schemas (R7)
+class AnalyticsEventCreate(BaseModel):
+    event: str = Field(..., description="Event name, e.g. page_view / mapping_set")
+    payload: dict[str, Any] = Field(default_factory=dict)
+    session_id: str | None = None
+    user_id: str | None = None
+
+
+# Device discovery (auto-scan) schemas
+class ScanRequest(BaseModel):
+    """启动扫描任务的请求。"""
+
+    cidr: str = Field(..., description="网段，如 192.168.1.0/24")
+    ports: list[int] = Field(
+        default_factory=lambda: [5000], description="待扫描端口列表"
+    )
+    probe_timeout: float = Field(1.0, description="单次探测超时秒数")
+    concurrency: int = Field(50, description="并发数", ge=1, le=500)
+
+
+class ScanTaskResponse(BaseModel):
+    """启动扫描后立即返回。"""
+
+    task_id: str
+    status: str  # "running" / "done" / "error"
+    total_ips: int
+
+
+class DiscoveredDeviceResponse(BaseModel):
+    """识别到的设备。"""
+
+    ip: str
+    port: int
+    vendor: str
+    protocol_type: str  # "cms_dianming" 等
+    display_name: str  # "电明" 等
+    brightness: int | None = None
+
+
+class ScanProgressResponse(BaseModel):
+    phase: str  # "port_scan" / "vendor_probe" / "done" / "error"
+    total: int = 0
+    done: int = 0
+    found: int = 0
+
+
+class ScanResultResponse(BaseModel):
+    """查询扫描进度和结果。"""
+
+    task_id: str
+    status: str  # "running" / "done" / "error"
+    progress: ScanProgressResponse
+    devices: list[DiscoveredDeviceResponse]
+    started_at: datetime
+    finished_at: datetime | None = None
+    error: str | None = None
+
+
+class ImportDeviceItem(BaseModel):
+    """单个待导入设备。"""
+
+    ip: str
+    port: int
+    protocol_type: str  # "cms_dianming" 等
+    name: str | None = None  # 可选自定义名称，为空则自动生成
+
+
+class ImportRequest(BaseModel):
+    """勾选导入请求。"""
+
+    devices: list[ImportDeviceItem]
+
+
+class ImportResultItem(BaseModel):
+    """单个设备导入结果。"""
+
+    ip: str
+    port: int
+    protocol_type: str
+    name: str
+    status: str  # "created" / "skipped" / "error"
+    message: str = ""
+
+
+class ImportResponse(BaseModel):
+    """导入结果汇总。"""
+
+    created: int
+    skipped: int
+    failed: int
+    details: list[ImportResultItem]

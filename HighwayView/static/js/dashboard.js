@@ -35,12 +35,13 @@ async function loadDashboard() {
   showSkeleton('dashboard-pipeline-logs', 5);
 
   try {
-    const [devices, points, pipelines, dLogs, pLogs] = await Promise.all([
+    const [devices, points, pipelines, dLogs, pLogs, alertEvents] = await Promise.all([
       api('/devices'),
       api('/data-points'),
       api('/pipelines'),
       api('/logs/device?limit=200'),
       api('/logs/pipeline?limit=200'),
+      api('/alerts?active=true'),
     ]);
 
     // —— 设备健康 ——
@@ -74,11 +75,11 @@ async function loadDashboard() {
       `${pipelines.length} 条配置 · 成功率 ` +
       `<span class="${successRate >= 90 ? 'accent' : 'warn'}">${successRate}%</span>`;
 
-    // —— 近期告警 ——
-    const alerts = dLogs.filter(l => l.level === 'error' || l.level === 'warning');
+    // —— 近期告警（活动告警数 + 设备日志错误/警告）——
+    const activeAlerts = Array.isArray(alertEvents) ? alertEvents.length : 0;
     const errs = dLogs.filter(l => l.level === 'error').length;
     const warns = dLogs.filter(l => l.level === 'warning').length;
-    animateValue('stat-alerts', alerts.length);
+    animateValue('stat-alerts', activeAlerts);
     document.getElementById('sub-alerts').innerHTML =
       `<span class="danger">${errs} 错误</span> · <span class="warn">${warns} 警告</span>`;
 

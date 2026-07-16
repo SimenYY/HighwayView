@@ -31,14 +31,19 @@ async function api(path, opts = {}) {
   });
   if (!res.ok) {
     let msg = res.statusText || '请求失败';
+    let detail = null;
     try {
       const err = await res.json();
+      detail = err;
       msg = err.detail || err.message || msg;
+      // 后端可能返回结构化 detail（如配置向导），保留原始对象供上层判断
+      if (typeof err.detail === 'object' && err.detail !== null) detail = err.detail;
     } catch {
       // 响应不是 JSON，使用 statusText
     }
-    const e = new Error(msg);
+    const e = new Error(typeof msg === 'string' ? msg : JSON.stringify(msg));
     e.status = res.status;
+    e.detail = detail;
     throw e;
   }
   return res.status === 204 ? null : res.json();
@@ -221,6 +226,48 @@ function showSkeleton(elementId, rows = 5) {
 
 // ════════════════════════════════════════════════════════════════════════════
 // ════════════════════════════════════════════════════════════════════════════
+// 最小行为埋点（R7）
+// ════════════════════════════════════════════════════════════════════════════
+
+/** 会话 ID（持久化于 localStorage，用于去重计算周活跃配置操作数 WAO） */
+const _SESSION_ID = (() => {
+  try {
+    let s = localStorage.getItem('hwv-sid');
+    if (!s) {
+      s = (crypto.randomUUID ? crypto.randomUUID() : 's' + Date.now() + Math.random().toString(16).slice(2));
+      localStorage.setItem('hwv-sid', s);
+    }
+    return s;
+  } catch {
+    return 'anon';
+  }
+})();
+
+/**
+ * 上报行为事件（不阻塞主流程，失败静默）
+ * @param {string} event - 事件名（page_view / mapping_set / flow_created / alert_ack / deep_link 等）
+ * @param {object} [payload] - 事件载荷
+ */
+function track(event, payload = {}) {
+  try {
+    const body = JSON.stringify({ event, payload, session_id: _SESSION_ID });
+    if (navigator.sendBeacon) {
+      navigator.sendBeacon(API + '/events', new Blob([body], { type: 'application/json' }));
+    } else {
+      fetch(API + '/events', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+        keepalive: true,
+      }).catch(() => {});
+    }
+  } catch {
+    // 埋点失败不影响业务
+  }
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// ════════════════════════════════════════════════════════════════════════════
 // 通知中心
 // ════════════════════════════════════════════════════════════════════════════
 const _NOTIFS = [];
@@ -329,8 +376,8 @@ function renderDeviceLogs(elementId, logs, deviceMap = {}) {
     return `<tr>
     <td class="mono cell-sm cell-muted">${fmtDate(l.created_at)}</td>
     <td class="mono cell-sm">${esc(devName)}</td>
-    <td><span class="badge badge-${levelClass}">${esc(l.level || 'info')}</span></td>
-    <td><span class="badge badge-${eventClass}">${esc(l.event_type || '-')}</span></td>
+    <td class="col-center"><span class="badge badge-${levelClass}">${esc(l.level || 'info')}</span></td>
+    <td class="col-center"><span class="badge badge-${eventClass}">${esc(l.event_type || '-')}</span></td>
     <td class="mono cell-sm">${esc(l.direction || '-')}</td>
     <td class="mono cell-sm cell-ellipsis">${esc(l.payload || '')}</td>
   </tr>`;
@@ -353,7 +400,7 @@ function renderPipelineLogs(elementId, logs) {
     <td class="mono cell-sm cell-muted">${fmtDate(l.created_at)}</td>
     <td class="mono cell-sm">${esc((l.pipeline_id || '-').slice(0, 8))}</td>
     <td class="mono cell-sm">${l.device_id ? esc(l.device_id.slice(0, 8)) : '-'}</td>
-    <td><span class="badge badge-${l.status === 'success' ? 'success' : 'failed'}">${esc(l.status || '-')}</span></td>
+    <td class="col-center"><span class="badge badge-${l.status === 'success' ? 'success' : 'failed'}">${esc(l.status || '-')}</span></td>
     <td class="mono cell-sm cell-ellipsis cell-danger">${esc(l.error_msg || '')}</td>
   </tr>`).join('')}</tbody></table>`;
 }

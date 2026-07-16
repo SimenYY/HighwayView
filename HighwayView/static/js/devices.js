@@ -191,8 +191,8 @@ async function loadDevices() {
     return `<tr class="${rowClass}" style="animation-delay: ${i * 0.05}s">
     <td><input type="checkbox" class="device-checkbox row-checkbox" value="${esc(d.id)}" ${isChecked} onchange="toggleDeviceSelection('${esc(d.id)}', this)" aria-label="选择${esc(d.name)}" /></td>
     <td><a class="device-name" href="javascript:void(0)" onclick="showDeviceDetail('${d.id}')">${esc(d.name)}</a></td>
-    <td><span class="badge badge-protocol">${esc(driverName)}</span></td>
-    <td><span class="badge ${driverBadge}">${driverStatus}</span></td>
+    <td class="col-center"><span class="badge badge-protocol">${esc(driverName)}</span></td>
+    <td class="col-center"><span class="badge ${driverBadge}">${driverStatus}</span></td>
     <td>${renderNetStatus(d)}</td>
     <td class="mono">${d.poll_interval}秒</td>
     <td><div class="action-cell">
@@ -579,7 +579,7 @@ async function showDeviceDetail(deviceId) {
 
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.getElementById('page-device-detail').classList.add('active');
-  document.getElementById('breadcrumb').textContent = '/ 设备管理 / ' + device.name;
+  document.getElementById('breadcrumb').textContent = '/ 设备 / ' + device.name;
   document.getElementById('page-title').textContent = device.name;
   document.getElementById('device-detail-name').textContent = device.name;
 
@@ -748,7 +748,7 @@ function backToDeviceList() {
   if (detailWs) { detailWs.close(); detailWs = null; }
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.getElementById('page-devices').classList.add('active');
-  document.getElementById('breadcrumb').textContent = '/ 设备管理 /';
-  document.getElementById('page-title').textContent = '设备管理';
+  document.getElementById('breadcrumb').textContent = '/ 设备 /';
+  document.getElementById('page-title').textContent = '设备';
   loadDevices();
 }

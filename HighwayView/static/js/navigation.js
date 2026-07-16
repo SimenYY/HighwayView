@@ -2,11 +2,12 @@
 
 const pageTitleMap = {
   'dashboard': '仪表盘',
-  'devices': '设备管理',
+  'devices': '设备',
+  'alerts': '告警',
   'points': '数据点位',
-  'pipelines': '数据流转',
-  'plugins': '插件管理',
-  'logs': '系统日志'
+  'pipelines': '流转',
+  'plugins': '插件',
+  'logs': '日志'
 };
 
 function initNavigation() {
@@ -55,12 +56,14 @@ function navigateTo(item) {
 
   document.getElementById('page-title').textContent = pageTitleMap[page] || page;
   document.getElementById('breadcrumb').textContent = '/ ' + (pageTitleMap[page] || page) + ' /';
+  track('page_view', { page });
   loadPageData(page);
 }
 
 function loadPageData(page) {
   if (page === 'dashboard') loadDashboard();
   else if (page === 'devices') loadDevices();
+  else if (page === 'alerts') loadAlerts();
   else if (page === 'points') loadDataPoints();
   else if (page === 'pipelines') loadPipelines();
   else if (page === 'plugins') loadPlugins();

@@ -24,6 +24,7 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from HighwayView.iot import DeviceManager, PipelineEngine
+from HighwayView.iot.alert_engine import AlertEngine
 from HighwayView.protocols import ProtocolRegistry  # noqa: F401 - register adapters
 from HighwayView.settings import settings
 
@@ -162,8 +163,10 @@ async def lifespan_setup(
     app.state.pipeline_engine = PipelineEngine(app.state.db_session_factory)
     # Wire pipeline engine into device manager for event-driven forwarding
     app.state.device_manager.pipeline_engine = app.state.pipeline_engine
+    app.state.alert_engine = AlertEngine(app.state.db_session_factory)
     await app.state.device_manager.start()
     await app.state.pipeline_engine.start()
+    await app.state.alert_engine.start()
 
     from sqlalchemy import select
 
@@ -178,6 +181,7 @@ async def lifespan_setup(
     yield
     await app.state.device_manager.stop()
     await app.state.pipeline_engine.stop()
+    await app.state.alert_engine.stop()
 
     await app.state.db_engine.dispose()
     stop_opentelemetry(app)

@@ -162,7 +162,7 @@ class Pipeline(Base):
 
     Simplified per first-principles: removed filter_expr/transform_expr (eval
     was overkill for simple IoT forwarding). action dict holds config like:
-    {"type": "forward_mqtt", "broker": "...", "port": 1883, "topic": "..."}
+    {"type": "mqtt", "broker": "...", "port": 1883, "topic": "..."}
     """
 
     __tablename__ = "pipeline"
@@ -178,7 +178,7 @@ class Pipeline(Base):
         ForeignKey("device.id"),
         nullable=True,
     )
-    # Action config: {"type": "forward_mqtt", "broker": "...", "topic": "..."}
+    # Action config: {"type": "mqtt", "broker": "...", "topic": "..."}
     action: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(

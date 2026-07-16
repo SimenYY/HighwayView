@@ -12,10 +12,15 @@ from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import select
+from sqlalchemy import String, cast, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from HighwayView.db.dependencies import get_db_session
+from HighwayView.db.models.alerts import (
+    AlertEvent,
+    AlertRule,
+    AnalyticsEvent,
+)
 from HighwayView.db.models.iot import (
     DataPoint,
     Device,
@@ -26,6 +31,11 @@ from HighwayView.db.models.iot import (
 from HighwayView.iot import DeviceManager
 from HighwayView.protocols import ProtocolRegistry
 from HighwayView.web.api.iot.schemas import (
+    AlertEventResponse,
+    AlertRuleCreate,
+    AlertRuleResponse,
+    AlertRuleUpdate,
+    AnalyticsEventCreate,
     DataPointDetailResponse,
     DataPointResponse,
     DataPointUpdate,
@@ -305,22 +315,22 @@ async def list_data_points(
     """
     from HighwayView.db.models.iot import Device
 
-    stmt = (
-        select(
-            DataPoint,
-            Device.name.label("device_name"),
-            Device.protocol_type.label("device_protocol_type"),
-        )
-        .join(Device, DataPoint.device_id == Device.id)
-    )
+    stmt = select(
+        DataPoint,
+        Device.name.label("device_name"),
+        Device.protocol_type.label("device_protocol_type"),
+    ).join(Device, DataPoint.device_id == Device.id)
     if device_id:
         stmt = stmt.where(DataPoint.device_id == device_id)
     if search:
         like = f"%{search}%"
+        # 同时按 点位名 / 采集地址 / 设备名 / 规范化别名(mapping.alias) 检索，
+        # 让"按下游别名反查原始点位"成为现实——映射优先理念的体现。
         stmt = stmt.where(
             (DataPoint.name.ilike(like))
             | (DataPoint.address.ilike(like))
             | (Device.name.ilike(like))
+            | (cast(DataPoint.mapping, String).ilike(like))
         )
     result = await session.execute(stmt)
     rows = result.all()
@@ -413,7 +423,10 @@ async def update_data_point(
     result = await session.execute(
         select(Device.name, Device.protocol_type).where(Device.id == dp.device_id)
     )
-    device_name, device_protocol_type = result.first()
+    row = result.first()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Device not found")
+    device_name, device_protocol_type = row
     mapping = dp.mapping or {}
     return {
         "id": dp.id,
@@ -451,6 +464,22 @@ async def create_pipeline(
 ) -> Pipeline:
     """Create a new pipeline."""
     pipeline = Pipeline(**data.model_dump())
+    # R5: 物联智控(supaiot)模板要求设备已配置 series/sn，否则流转必失败
+    check = await _check_pipeline_device_config(
+        session, pipeline.source_device_id, pipeline.action
+    )
+    if not check["ok"]:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "MISSING_DEVICE_CONFIG",
+                "message": (
+                    f"设备「{check['device_name']}」缺少物联智控所需配置："
+                    f"{', '.join(check['missing'])}"
+                ),
+                "wizard": check,
+            },
+        )
     session.add(pipeline)
     await session.commit()
     await session.refresh(pipeline)
@@ -469,6 +498,21 @@ async def update_pipeline(
         raise HTTPException(status_code=404, detail="Pipeline not found")
     for key, value in data.model_dump(exclude_unset=True).items():
         setattr(pipeline, key, value)
+    check = await _check_pipeline_device_config(
+        session, pipeline.source_device_id, pipeline.action
+    )
+    if not check["ok"]:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "MISSING_DEVICE_CONFIG",
+                "message": (
+                    f"设备「{check['device_name']}」缺少物联智控所需配置："
+                    f"{', '.join(check['missing'])}"
+                ),
+                "wizard": check,
+            },
+        )
     await session.commit()
     await session.refresh(pipeline)
     return pipeline
@@ -513,6 +557,197 @@ async def delete_pipeline(
         raise HTTPException(status_code=404, detail="Pipeline not found")
     await session.delete(pipeline)
     await session.commit()
+
+
+# ── 配置引导（R5）：物联智控 series/sn 校验 ────────────────────────────────
+async def _check_pipeline_device_config(
+    session: AsyncSession, source_device_id: str | None, action: dict[str, Any]
+) -> dict[str, Any]:
+    """检查物联智控(supaiot)流转的目标设备是否已配置 series/sn。
+
+    返回 {ok, needs_config, device_name, missing, template, suggestions}。
+    仅当 action.type 为 mqtt 类（前端用 'mqtt'，引擎/模型约定 'forward_mqtt'）且
+    template=='supaiot' 且指定了源设备时才检查。
+    """
+    act_type = action.get("type")
+    if not (
+        source_device_id
+        and act_type in ("mqtt", "forward_mqtt")
+        and action.get("template") == "supaiot"
+    ):
+        return {"ok": True, "needs_config": False}
+
+    device = await session.get(Device, source_device_id)
+    if not device:
+        return {"ok": True, "needs_config": False}
+
+    cfg = device.config or {}
+    missing = [k for k in ("series", "sn") if not cfg.get(k)]
+    if not missing:
+        return {"ok": True, "needs_config": False, "device_name": device.name}
+
+    return {
+        "ok": False,
+        "needs_config": True,
+        "device_id": device.id,
+        "device_name": device.name,
+        "missing": missing,
+        "template": "supaiot",
+        "suggestions": {
+            "series": "设备出厂序列号（物联智控平台分配）",
+            "sn": "设备 SN 码",
+        },
+    }
+
+
+@router.get("/pipelines/{pipeline_id}/preflight")
+async def preflight_pipeline(
+    pipeline_id: str,
+    session: AsyncSession = Depends(get_db_session),
+) -> dict[str, Any]:
+    """创建/启用流转前的配置预检（R5）：返回缺失的 series/sn 及模板向导。"""
+    pipeline = await session.get(Pipeline, pipeline_id)
+    if not pipeline:
+        raise HTTPException(status_code=404, detail="Pipeline not found")
+    return await _check_pipeline_device_config(
+        session, pipeline.source_device_id, pipeline.action
+    )
+
+
+# ── 告警规则与事件（R1 / R2 / R3） ──────────────────────────────────────────
+@router.get("/alert-rules", response_model=list[AlertRuleResponse])
+async def list_alert_rules(
+    session: AsyncSession = Depends(get_db_session),
+) -> list[AlertRule]:
+    """List all alert rules."""
+    result = await session.execute(
+        select(AlertRule).order_by(AlertRule.created_at.desc())
+    )
+    return list(result.scalars().all())
+
+
+@router.post(
+    "/alert-rules",
+    response_model=AlertRuleResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_alert_rule(
+    data: AlertRuleCreate,
+    session: AsyncSession = Depends(get_db_session),
+) -> AlertRule:
+    """Create a new alert rule."""
+    rule = AlertRule(**data.model_dump())
+    session.add(rule)
+    await session.commit()
+    await session.refresh(rule)
+    return rule
+
+
+@router.get("/alert-rules/{rule_id}", response_model=AlertRuleResponse)
+async def get_alert_rule(
+    rule_id: str,
+    session: AsyncSession = Depends(get_db_session),
+) -> AlertRule:
+    """Get a single alert rule."""
+    rule = await session.get(AlertRule, rule_id)
+    if not rule:
+        raise HTTPException(status_code=404, detail="Rule not found")
+    return rule
+
+
+@router.put("/alert-rules/{rule_id}", response_model=AlertRuleResponse)
+async def update_alert_rule(
+    rule_id: str,
+    data: AlertRuleUpdate,
+    session: AsyncSession = Depends(get_db_session),
+) -> AlertRule:
+    """Update an alert rule."""
+    rule = await session.get(AlertRule, rule_id)
+    if not rule:
+        raise HTTPException(status_code=404, detail="Rule not found")
+    for key, value in data.model_dump(exclude_unset=True).items():
+        setattr(rule, key, value)
+    await session.commit()
+    await session.refresh(rule)
+    return rule
+
+
+@router.delete("/alert-rules/{rule_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_alert_rule(
+    rule_id: str,
+    session: AsyncSession = Depends(get_db_session),
+) -> None:
+    """Delete an alert rule."""
+    rule = await session.get(AlertRule, rule_id)
+    if not rule:
+        raise HTTPException(status_code=404, detail="Rule not found")
+    await session.delete(rule)
+    await session.commit()
+
+
+@router.get("/alerts", response_model=list[AlertEventResponse])
+async def list_alerts(
+    active: bool | None = Query(None, description="仅返回活动告警"),
+    session: AsyncSession = Depends(get_db_session),
+) -> list[AlertEvent]:
+    """List alert events (newest first). Use ?active=true for the ops board."""
+    stmt = select(AlertEvent).order_by(AlertEvent.created_at.desc())
+    if active is True:
+        stmt = stmt.where(AlertEvent.status == "active")
+    result = await session.execute(stmt)
+    return list(result.scalars().all())
+
+
+@router.post("/alerts/{alert_id}/ack")
+async def ack_alert(
+    alert_id: str,
+    session: AsyncSession = Depends(get_db_session),
+) -> dict[str, Any]:
+    """确认告警，闭合责任链（R2）。"""
+    alert = await session.get(AlertEvent, alert_id)
+    if not alert:
+        raise HTTPException(status_code=404, detail="Alert not found")
+    alert.status = "acked"
+    alert.acked_at = datetime.utcnow()
+    await session.commit()
+    return {"status": "acked", "alert_id": alert_id}
+
+
+@router.post("/alerts/{alert_id}/assign")
+async def assign_alert(
+    alert_id: str,
+    data: dict[str, Any],
+    session: AsyncSession = Depends(get_db_session),
+) -> dict[str, Any]:
+    """指派告警给责任人（R2 责任链）。"""
+    alert = await session.get(AlertEvent, alert_id)
+    if not alert:
+        raise HTTPException(status_code=404, detail="Alert not found")
+    alert.assigned_to = (data or {}).get("assignee") or None
+    await session.commit()
+    return {
+        "status": "assigned",
+        "alert_id": alert_id,
+        "assigned_to": alert.assigned_to,
+    }
+
+
+# ── 行为埋点（R7） ─────────────────────────────────────────────────────────
+@router.post("/events", status_code=status.HTTP_201_CREATED)
+async def create_event(
+    data: AnalyticsEventCreate,
+    session: AsyncSession = Depends(get_db_session),
+) -> dict[str, Any]:
+    """接收前端行为埋点事件并落库（AnalyticsEvent）。失败不影响主流程。"""
+    evt = AnalyticsEvent(
+        event=data.event,
+        payload_json=data.payload,
+        session_id=data.session_id,
+        user_id=data.user_id,
+    )
+    session.add(evt)
+    await session.commit()
+    return {"status": "ok"}
 
 
 # Log endpoints - support filtering by device, level, time range

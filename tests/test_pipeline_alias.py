@@ -97,7 +97,16 @@ async def _make_pipeline(
 
 
 def _captured_point_names(eng: PipelineEngine) -> list[str]:
-    return [c.args[2] for c in eng._forward_webhook.call_args_list]
+    """Extract point names from _forward_webhook call args.
+
+    新接口：_forward_webhook(action, device_id, points: dict) — 一次调用
+    包含设备所有点位。提取 points dict 的 keys 即转发后的点位名。
+    """
+    names: list[str] = []
+    for c in eng._forward_webhook.call_args_list:
+        points = c.args[2]  # points: dict[str, Any]
+        names.extend(points.keys())
+    return names
 
 
 async def test_alias_renames_and_passthrough(dbsession: AsyncSession) -> None:

@@ -1,4 +1,4 @@
-/* 数据流转模块 - mqtt / kafka / webhook 三种流转方式 */
+/* 流转模块 - mqtt / kafka / webhook 三种流转方式 */
 
 /** 流转类型中文名 */
 function formatActionType(type) {
@@ -19,13 +19,13 @@ async function loadPipelines() {
   try {
     data = await api('/pipelines');
   } catch (e) {
-    el.innerHTML = '<div class="empty">加载数据流转失败</div>';
+    el.innerHTML = '<div class="empty">加载流转失败</div>';
     toast(e.message, 'error');
     return;
   }
 
   if (!data.length) {
-    el.innerHTML = '<div class="empty">暂无数据流转</div>';
+    el.innerHTML = '<div class="empty">暂无流转</div>';
     return;
   }
 
@@ -51,7 +51,7 @@ async function loadPipelines() {
     <td class="mono cell-sm">${esc(deviceName)}</td>
     <td class="mono cell-sm">${target}</td>
     <td class="mono cell-sm">${auth}</td>
-    <td>${p.enabled ? '<span class="badge badge-success">运行中</span>' : '<span class="badge badge-offline">已停止</span>'}</td>
+    <td class="col-center">${p.enabled ? '<span class="badge badge-success">运行中</span>' : '<span class="badge badge-offline">已停止</span>'}</td>
     <td class="mono cell-sm cell-muted">${fmtDate(p.created_at)}</td>
     <td><div class="action-cell">
       ${p.enabled
@@ -123,7 +123,7 @@ function _mqttFieldsHtml(action) {
   const supaiotFields = `
     <div class="form-group"><label class="form-label" for="pl-version">协议版本</label><input class="form-input" id="pl-version" name="version" value="${esc(version)}"></div>
     <div style="padding:8px;background:var(--bg-2);border-radius:var(--radius);font-size:11px;color:var(--text-2);margin-bottom:12px">
-      SERIES 和 SN 从设备实例自动获取（请在设备管理中设置）<br>
+      SERIES 和 SN 从设备实例自动获取（请在「设备」中设置）<br>
       Topic: /edge/{SERIES}/{SN}/{版本}/data — 物联智控实时数据上报
     </div>
   `;
@@ -266,7 +266,7 @@ async function onMqttTemplateChange() {
     fieldsDiv.innerHTML = `
       <div class="form-group"><label class="form-label" for="pl-version">协议版本</label><input class="form-input" id="pl-version" name="version" value="1.0"></div>
       <div style="padding:8px;background:var(--bg-2);border-radius:var(--radius);font-size:11px;color:var(--text-2);margin-bottom:12px">
-        SERIES 和 SN 从设备实例自动获取（请在设备管理中设置）<br>
+        SERIES 和 SN 从设备实例自动获取（请在「设备」中设置）<br>
         Topic: /edge/{SERIES}/{SN}/{版本}/data — 物联智控实时数据上报
       </div>
     `;
@@ -380,10 +380,27 @@ async function showCreatePipeline() {
   const devices = await api('/devices');
   window._pipelineDevices = devices;
   const formHtml = await _pipelineFormHtml(devices);
-  openModal('新建数据流转', formHtml,
+  openModal('新建流转', formHtml,
     `<button type="button" class="btn" onclick="closeModal()">取消</button><button type="button" class="btn btn-primary" onclick="createPipeline()">创建</button>`);
   // 初始化点位映射
   await _refreshPointMapping();
+}
+
+/** R5：物联智控流转缺失 series/sn 时，展示模板向导而非裸报错 */
+function showConfigWizard(detail) {
+  const w = detail.wizard || {};
+  const missing = (w.missing || [])
+    .map(k => `<li><code>${esc(k)}</code> —— ${esc((w.suggestions || {})[k] || '')}</li>`)
+    .join('');
+  const example = JSON.stringify({ series: '<设备序列号>', sn: '<设备SN>' }, null, 2);
+  const body = `<div class="confirm-body">
+    <p>设备 <strong>${esc(w.device_name || '')}</strong> 使用「物联智控」流转模板，需要先在设备管理器中补全以下配置，否则流转会失败：</p>
+    <ul class="cfg-wizard-list">${missing}</ul>
+    <p class="cfg-wizard-tip">请到「设备 → 编辑」中，把上述字段写入设备配置的 JSON：</p>
+    <pre class="config-pre">${esc(example)}</pre>
+  </div>`;
+  const footer = `<button type="button" class="btn" onclick="closeModal()">知道了</button>`;
+  openModal('配置引导：补全设备信息', body, footer, 'md');
 }
 
 async function createPipeline() {
@@ -398,8 +415,15 @@ async function createPipeline() {
       source_device_id: document.getElementById('pl-device').value || null,
       action,
     }});
-    closeModal(); toast('数据流转创建成功'); loadPipelines();
-  } catch (e) { toast(e.message, 'error'); }
+    closeModal(); toast('流转创建成功'); loadPipelines();
+    track('flow_created', { source_device_id: document.getElementById('pl-device').value || null });
+  } catch (e) {
+    if (e.status === 400 && e.detail && e.detail.code === 'MISSING_DEVICE_CONFIG') {
+      showConfigWizard(e.detail);
+    } else {
+      toast(e.message, 'error');
+    }
+  }
 }
 
 async function showEditPipeline(id) {
@@ -410,7 +434,7 @@ async function showEditPipeline(id) {
   const p = pipeline.find(x => x.id === id);
   if (!p) { toast('流转不存在', 'error'); return; }
   const formHtml = await _pipelineFormHtml(devices, p);
-  openModal('编辑数据流转', formHtml,
+  openModal('编辑流转', formHtml,
     `<button type="button" class="btn" onclick="closeModal()">取消</button><button type="button" class="btn btn-primary" onclick="updatePipeline('${esc(id)}')">保存</button>`);
   // 初始化点位映射
   await _refreshPointMapping();
@@ -428,14 +452,20 @@ async function updatePipeline(id) {
       source_device_id: document.getElementById('pl-device').value || null,
       action,
     }});
-    closeModal(); toast('数据流转更新成功'); loadPipelines();
-  } catch (e) { toast(e.message, 'error'); }
+    closeModal(); toast('流转更新成功'); loadPipelines();
+  } catch (e) {
+    if (e.status === 400 && e.detail && e.detail.code === 'MISSING_DEVICE_CONFIG') {
+      showConfigWizard(e.detail);
+    } else {
+      toast(e.message, 'error');
+    }
+  }
 }
 
 async function deletePipeline(id) {
   const confirmed = await confirmAction(
-    '删除数据流转',
-    '确定要删除此数据流转吗？',
+    '删除流转',
+    '确定要删除此流转吗？',
     '此操作<strong style="color:var(--danger)">不可恢复</strong>。删除后流转配置和运行记录将永久移除。',
     'danger'
   );
