@@ -4,7 +4,7 @@ import asyncio
 import json
 from typing import Any
 
-from fastapi import APIRouter, Request, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from loguru import logger
 
 router = APIRouter()
@@ -160,16 +160,14 @@ async def notifications_websocket(websocket: WebSocket) -> None:
 
 
 @router.websocket("/ws/devices/{device_id}")
-async def device_websocket(
-    websocket: WebSocket, device_id: str, request: Request
-) -> None:
+async def device_websocket(websocket: WebSocket, device_id: str) -> None:
     """WebSocket endpoint for real-time device data streaming."""
     await ws_manager.connect(device_id, websocket)
 
     # Send initial status
     from HighwayView.iot import DeviceManager
 
-    device_manager: DeviceManager = request.app.state.device_manager
+    device_manager: DeviceManager = websocket.app.state.device_manager
     driver_running = device_id in device_manager.tasks
 
     # Get reachable status from database
