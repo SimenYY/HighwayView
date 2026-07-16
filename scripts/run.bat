@@ -1,15 +1,44 @@
 @echo off
-chcp 65001 >nul
 REM ============================================================
-REM  HighwayView 服务器启动脚本
-REM  直接前台运行，Ctrl+C 停止
-REM  如需后台运行/开机自启，建议用 NSSM 注册为 Windows 服务:
-REM    nssm install HighwayView "uv.exe" run python -m HighwayView
+REM  HighwayView server start script (foreground, Ctrl+C to stop)
+REM  Prerequisite: install.bat completed
+REM
+REM  For production, register as Windows service via NSSM
+REM  (see comments at bottom)
 REM ============================================================
 setlocal
-set APP_DIR=%~dp0HighwayView
+
+set DEPLOY_DIR=%~dp0
+set RUNTIME=%DEPLOY_DIR%runtime
+set APP_DIR=%DEPLOY_DIR%app
+set PYTHON=%RUNTIME%\python.exe
+
+if not exist "%PYTHON%" (
+    echo [ERROR] runtime\python.exe not found: %PYTHON%
+    echo         Run install.bat first
+    exit /b 1
+)
+if not exist "%APP_DIR%\.env" (
+    echo [ERROR] app\.env not found, run install.bat first
+    exit /b 1
+)
 
 cd /d "%APP_DIR%"
-echo 启动 HighwayView (端口见 .env)...
-uv run python -m HighwayView
+echo Starting HighwayView (port in .env, default 8000)...
+echo Working dir: %CD%
+echo Press Ctrl+C to stop
+echo.
+"%PYTHON%" -m HighwayView
+
+REM ============================================================
+REM  Register as Windows service (auto-start / restart on crash),
+REM  requires NSSM:
+REM    nssm install HighwayView "%PYTHON%" "-m HighwayView"
+REM    nssm set HighwayView AppDirectory "%APP_DIR%"
+REM    nssm set HighwayView AppExit Default Restart
+REM    nssm start HighwayView
+REM
+REM  Remove service:
+REM    nssm remove HighwayView confirm
+REM ============================================================
 endlocal

@@ -1,93 +1,79 @@
 @echo off
-chcp 65001 >nul
 REM ============================================================
-REM  HighwayView 服务器安装脚本（支持离线部署）
-REM  前置: Python 3.12+ 已安装，uv 已安装
-REM  uv 安装: powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
-REM  离线模式: 自动检测 wheelhouse 目录，存在则离线安装
+REM  HighwayView server install script (fully offline)
+REM  Deploy package layout:
+REM    runtime\        - embeddable Python (pip included)
+REM    wheelhouse\     - all wheels (HighwayView + highway_sdk + deps)
+REM    app\            - app working dir (.env and db.sqlite3 live here)
+REM
+REM  Flow:
+REM    First run:  generates app\.env and exits (edit USERS_SECRET first)
+REM    Second run: installs wheels + runs db migration
 REM ============================================================
-setlocal
+setlocal EnableDelayedExpansion
+
 set DEPLOY_DIR=%~dp0
-set APP_DIR=%DEPLOY_DIR%HighwayView
-set SDK_DIR=%DEPLOY_DIR%highway_sdk
+set RUNTIME=%DEPLOY_DIR%runtime
 set WHEELHOUSE=%DEPLOY_DIR%wheelhouse
+set APP_DIR=%DEPLOY_DIR%app
+set PYTHON=%RUNTIME%\python.exe
 
 echo ============================================================
-echo  HighwayView 安装脚本（离线模式支持）
+echo  HighwayView install (offline)
 echo ============================================================
 
-where uv >nul 2>&1
-if errorlevel 1 (
-    echo [错误] uv 未安装
-    echo 请先运行: powershell -c "irm https://astral.sh/uv/install.ps1 ^| iex"
+REM --- 0. Environment checks ---
+if not exist "%PYTHON%" (
+    echo [ERROR] runtime\python.exe not found: %PYTHON%
+    echo         Ensure deploy package is complete (runtime dir from pack.bat)
     exit /b 1
 )
-
-if not exist "%APP_DIR%" (
-    echo [错误] 未找到 HighwayView 目录: %APP_DIR%
+if not exist "%WHEELHOUSE%" (
+    echo [ERROR] wheelhouse dir not found: %WHEELHOUSE%
     exit /b 1
 )
+if not exist "%APP_DIR%" mkdir "%APP_DIR%"
 
+REM --- 1. Generate .env on first run (exit to force USERS_SECRET change) ---
 if not exist "%APP_DIR%\.env" (
-    copy "%DEPLOY_DIR%\.env.example" "%APP_DIR%\.env" >nul
-    echo [OK] 已从模板创建 .env
-    echo      请编辑 %APP_DIR%\.env 修改配置后重新运行
-    echo      特别是 USERS_SECRET 需改为随机字符串
-    exit /b 0
-)
-
-echo.
-if exist "%WHEELHOUSE%" (
-    echo [检测] 发现 wheelhouse 目录，使用离线模式安装
-    set OFFLINE_MODE=1
-) else (
-    echo [检测] 未发现 wheelhouse 目录，使用在线模式安装
-    set OFFLINE_MODE=0
-)
-
-echo.
-echo [1/3] 安装平台依赖...
-cd /d "%APP_DIR%"
-
-if %OFFLINE_MODE% equ 1 (
-    uv pip install --no-index --find-links="%WHEELHOUSE%" -r "%DEPLOY_DIR%requirements.txt" --no-build-isolation
-) else (
-    uv sync --locked --no-dev
-)
-
-if errorlevel 1 (
-    echo [错误] 依赖安装失败
-    if %OFFLINE_MODE% equ 1 (
-        echo        离线安装失败，请确认 wheelhouse 包含所有依赖
-        echo        或删除 wheelhouse 目录使用在线模式
+    if exist "%APP_DIR%\.env.example" (
+        copy "%APP_DIR%\.env.example" "%APP_DIR%\.env" >nul
+        echo [OK] Generated %APP_DIR%\.env
+        echo.
+        echo     !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+        echo     !! Edit .env and change USERS_SECRET to random  !!
+        echo     !! Then re-run install.bat to continue install   !!
+        echo     !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+        echo.
+        exit /b 0
+    ) else (
+        echo [ERROR] .env.example not found, deploy package incomplete
+        exit /b 1
     )
+)
+
+REM --- 2. Install wheels (HighwayView + highway_sdk and deps) ---
+echo [1/2] Installing wheels...
+"%PYTHON%" -m pip install --no-index --find-links="%WHEELHOUSE%" HighwayView highway_sdk
+if errorlevel 1 (
+    echo [ERROR] Wheel install failed
+    echo         Ensure wheelhouse is complete (re-run pack.bat)
     exit /b 1
 )
 
-echo.
-echo [2/3] 安装 highway_sdk...
-if %OFFLINE_MODE% equ 1 (
-    uv pip install "%SDK_DIR%" --no-build-isolation
-) else (
-    uv pip install "%SDK_DIR%"
-)
-
+REM --- 3. Database migration (cwd must be app\ so settings can load .env) ---
+echo [2/2] Database migration...
+cd /d "%APP_DIR%"
+"%PYTHON%" -m HighwayView.migrate
 if errorlevel 1 (
-    echo [错误] highway_sdk 安装失败
-    exit /b 1
-)
-
-echo.
-echo [3/3] 初始化数据库...
-uv run alembic upgrade head
-if errorlevel 1 (
-    echo [错误] 数据库初始化失败
+    echo [ERROR] Database migration failed
     exit /b 1
 )
 
 echo.
 echo ============================================================
-echo  安装完成！
-echo  运行 run.bat 启动服务
+echo  Install done. Run run.bat to start service.
+echo  Config: %APP_DIR%\.env
+echo  DB:     %APP_DIR%\db.sqlite3
 echo ============================================================
 endlocal
